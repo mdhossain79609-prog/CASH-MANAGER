@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#073477">
+<title>CASH MANAGER</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700;800&family=Inter:wght@600;700;800;900&display=swap');
+:root{--navy:#082e75;--blue:#0866df;--green:#08a957;--red:#ed1c35;--orange:#f59a00;--paper:#f1f6ff;--ink:#09285f;--shadow:0 7px 20px #0d3e8729}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#dbeaff,#f7faff 55%,#e7f1ff);font-family:'Hind Siliguri',sans-serif;color:var(--ink)}button,select{font:inherit;cursor:pointer}
+.app{width:min(100%,520px);min-height:100dvh;margin:auto;background:var(--paper);position:relative;overflow:hidden;padding-bottom:95px;box-shadow:0 0 35px #0a34721a}
+.hero{position:relative;overflow:hidden;padding:22px 17px 28px;color:#fff;background:linear-gradient(135deg,#052c75,#0759c5 52%,#08a2f0);border-radius:0 0 34px 34px}
+.hero:before{content:"";position:absolute;width:330px;height:220px;right:-130px;top:-135px;border:1px solid #ffffff25;border-radius:50%;box-shadow:0 0 0 20px #ffffff08,0 0 0 40px #ffffff06}
+.top{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px}.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.mark{width:72px;height:72px;border-radius:21px;background:linear-gradient(145deg,#fff,#e9f3ff);display:grid;place-items:center;flex:none;box-shadow:0 7px 18px #001b5140;border:1px solid #ffffffaa}.mark svg{width:62px;height:62px}
+.brandname{font:900 clamp(22px,6vw,30px)/.98 Inter,sans-serif;letter-spacing:-1.3px;color:white}.brandname span{display:block;margin-top:5px;padding:4px 7px;border-radius:7px;background:linear-gradient(90deg,#0b76e8,#06439e);font-size:clamp(17px,4.7vw,23px);letter-spacing:.1px}
+.tag{font-size:11px;color:#e4f2ff;margin-top:6px;font-weight:600;white-space:nowrap}.bell{width:45px;height:45px;border:1px solid #ffffff65;border-radius:50%;background:#ffffff20;color:white;font-size:22px;position:relative}.bell b{position:absolute;right:-3px;top:-5px;background:#f3273d;border:2px solid white;border-radius:50%;font:700 11px Inter;padding:3px 6px}
+.store{position:relative;z-index:1;margin-top:21px;background:white;color:var(--ink);border:1px solid #dceaff;border-radius:20px;padding:11px 12px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 18px #00285b35}
+.shopico{width:50px;height:50px;display:grid;place-items:center;background:#edf5ff;border-radius:15px;flex:none;font-size:30px}.details{min-width:0;flex:1}.details strong{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.details small{display:block;color:#51678b;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.id{border-left:2px solid #dce8f8;padding-left:11px;text-align:center;flex:none}.id small{display:block;color:#1263d1;font-weight:700;font-size:11px}.id strong{font:800 21px Inter;display:block;color:#092e70}
+.lang{border:0;border-radius:13px;background:linear-gradient(145deg,#0878ed,#0649ad);color:white;padding:9px 8px;font-weight:700;flex:none}
+main{padding:19px 15px}.heading{display:flex;justify-content:space-between;align-items:center;margin:0 2px 12px}.heading h2{font-size:19px;margin:0;font-weight:800}.heading span{font:700 10px Inter;color:#6c83a8;letter-spacing:.7px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.card{min-height:174px;border:2px solid white;border-radius:23px;color:white;padding:13px 9px 14px;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:var(--shadow);isolation:isolate;transition:transform .15s}
+.card:active{transform:scale(.975)}.card:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;border:1px solid #ffffff28;border-radius:50%;top:-130px;left:-70px;box-shadow:0 0 0 16px #ffffff0d,0 0 0 32px #ffffff09}
+.card:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(135deg,#ffffff20,transparent 48%,#001a4b20)}
+.scan{background:linear-gradient(145deg,#10a5ff,#0755d6 62%,#082c9c)}.purchase{background:linear-gradient(145deg,#13db72,#05a94f 60%,#00743d)}.sales{background:linear-gradient(145deg,#ff4051,#ed092b 65%,#b90023)}.storage{background:linear-gradient(145deg,#ffc12e,#ff9200 65%,#df6100)}
+.ico{width:76px;height:76px;margin-bottom:7px;filter:drop-shadow(0 5px 3px #001d5545)}.ctitle{font-size:20px;font-weight:800;line-height:1.25;text-align:center;text-shadow:0 2px 3px #00214c40}.sub{font:700 11px Inter;margin-top:3px;color:#fff8d9}.arrow{position:absolute;right:10px;bottom:12px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:white;color:#0649a9;font:900 24px Inter;box-shadow:0 3px 8px #00285b40}
+.summary{margin-top:21px;border-radius:19px;background:white;border:1px solid #cfe1ff;box-shadow:var(--shadow);overflow:hidden}.sumhead{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;background:linear-gradient(90deg,#e8f2ff,#fff);border-bottom:1px solid #dce9fb}.sumhead strong{font-size:16px}.sumhead span{font-size:11px;color:#53709a}.metrics{display:grid;grid-template-columns:repeat(3,1fr);padding:12px 4px}.metric{text-align:center;padding:0 5px;border-right:1px solid #d8e5f7}.metric:last-child{border:0}.metric i{font-style:normal;font-size:23px;display:block}.metric small{display:block;color:#63799b;font-size:11px}.metric b{display:block;font:800 15px Inter;color:#092e70;margin-top:5px;white-space:nowrap}
+.nav{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,520px);height:78px;padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr);background:linear-gradient(110deg,#05296b,#06449d);border-radius:22px 22px 0 0;box-shadow:0 -5px 20px #092f7025;border-top:1px solid #4b91e8}
+.nav button{border:0;background:none;color:#eaf3ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;font-size:12px;font-weight:600}.nav svg{width:25px;height:25px;fill:currentColor}.nav .active{color:#ffd12d}.nav .active:after{content:"";position:absolute;bottom:5px;width:55%;height:4px;border-radius:9px;background:#ffd12d}
+.toast{position:fixed;z-index:20;left:50%;bottom:90px;transform:translateX(-50%);background:#102e63;color:white;padding:10px 16px;border-radius:12px;box-shadow:var(--shadow);font-size:13px;opacity:0;pointer-events:none;transition:.2s;max-width:90%;text-align:center}.toast.show{opacity:1}
+@media(max-width:370px){.hero{padding-left:12px;padding-right:12px}.mark{width:60px;height:60px}.mark svg{width:53px;height:53px}.brand{gap:8px}.tag{font-size:9px}.store{gap:7px;padding:9px}.shopico{width:43px;height:43px;font-size:26px}.details strong{font-size:15px}.id{padding-left:8px}.id strong{font-size:18px}.lang{padding:8px 6px;font-size:11px}.card{min-height:158px}.ctitle{font-size:17px}.ico{width:67px;height:67px}.metric b{font-size:12px}}
+@media(min-width:600px){body{padding:20px 0}.app{border-radius:28px;min-height:calc(100dvh - 40px)}.nav{bottom:20px;border-radius:20px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="hero">
+ <div class="top">
+  <div class="brand">
+   <div class="mark">
+    <svg viewBox="0 0 100 100" fill="none" aria-label="CASH MANAGER logo">
+     <path d="M13 27H25L34 66H76L87 37H30" stroke="#073b91" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+     <path d="M42 40V59M49 40V59M56 40V59M63 40V59M70 40V57" stroke="#073b91" stroke-width="3.4"/>
+     <circle cx="43" cy="78" r="6" fill="#073b91"/><circle cx="73" cy="78" r="6" fill="#073b91"/>
+     <path d="M12 18H27M9 26H22" stroke="#f49b00" stroke-width="5" stroke-linecap="round"/>
+     <path d="M30 16C43 2 66 2 80 15" stroke="#f49b00" stroke-width="6" stroke-linecap="round"/>
+     <path d="M28 87C42 97 64 96 78 84" stroke="#f49b00" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+   </div>
+   <div><div class="brandname">CASH<span>MANAGER</span></div><div class="tag">Smart Business Management</div></div>
+  </div>
+  <button class="bell" onclick="toast('নতুন নোটিফিকেশন নেই')" aria-label="Notifications">♟<b>3</b></button>
+ </div>
+ <div class="store">
+  <div class="shopico">🏪</div>
+  <div class="details"><strong id="shopName">আপনার দোকানের নাম</strong><small id="shopAddress">দোকানের ঠিকানা যোগ করুন</small></div>
+  <div class="id"><small>SHOP ID</small><strong id="shopId">— — —</strong></div>
+  <select class="lang" id="language" onchange="changeLanguage()" aria-label="ভাষা"><option value="bn">🌐 বাংলা</option><option value="en">🌐 English</option></select>
+ </div>
+</header>
+<main>
+ <div class="heading"><h2>প্রধান বিভাগ</h2><span>MAIN MENU</span></div>
+ <section class="grid">
+  <button class="card scan" onclick="openSection('অন্যান্য শনাক্তকরণ')">
+   <svg class="ico" viewBox="0 0 100 100" fill="none"><path d="M15 34V19Q15 12 23 12H38M62 12H77Q85 12 85 20V34M15 66V81Q15 88 23 88H38M62 88H77Q85 88 85 80V66" stroke="white" stroke-width="7" stroke-linecap="round"/><path d="M31 32V66M40 32V66M49 32V66M58 32V66M67 32V66" stroke="white" stroke-width="4"/><circle cx="68" cy="68" r="17" fill="#092f83" stroke="#d7edff" stroke-width="5"/><circle cx="68" cy="68" r="8" fill="#3bbcff"/></svg>
+   <span class="ctitle">অন্যান্য শনাক্তকরণ</span><span class="sub">SCAN &amp; IDENTIFY</span><span class="arrow">›</span>
+  </button>
+  <button class="card purchase" onclick="openSection('ক্রয়')">
+   <svg class="ico" viewBox="0 0 100 100" fill="none"><path d="M12 19H25L35 68H78L90 34H29" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="43" cy="82" r="7" fill="white"/><circle cx="73" cy="82" r="7" fill="white"/><rect x="42" y="12" width="17" height="19" rx="3" fill="#ffdb55"/><rect x="64" y="8" width="17" height="23" rx="3" fill="#ffdb55"/></svg>
+   <span class="ctitle">ক্রয়</span><span class="sub">PURCHASE</span><span class="arrow">›</span>
+  </button>
+  <button class="card sales" onclick="openSection('বিক্রয়')">
+   <svg class="ico" viewBox="0 0 100 100" fill="none"><rect x="14" y="30" width="72" height="49" rx="9" fill="#eaf5ff" stroke="#073b91" stroke-width="5"/><path d="M29 30V17H72V30" stroke="white" stroke-width="6" stroke-linecap="round"/><rect x="27" y="41" width="46" height="16" rx="4" fill="#0879e9"/><circle cx="34" cy="68" r="5" fill="#0754b5"/><circle cx="50" cy="68" r="5" fill="#0754b5"/><circle cx="66" cy="68" r="5" fill="#0754b5"/></svg>
+   <span class="ctitle">বিক্রয়</span><span class="sub">SALES</span><span class="arrow">›</span>
+  </button>
+  <button class="card storage" onclick="openSection('স্টোরেজ')">
+   <svg class="ico" viewBox="0 0 100 100" fill="none"><path d="M14 31H86V88H14V31Z" stroke="white" stroke-width="6"/><path d="M14 51H86M14 70H86M38 31V88M62 31V88" stroke="white" stroke-width="4"/><rect x="22" y="12" width="19" height="19" rx="3" fill="#ffe3a0"/><rect x="48" y="8" width="22" height="23" rx="3" fill="#ffe3a0"/></svg>
+   <span class="ctitle">স্টোরেজ</span><span class="sub">STORAGE</span><span class="arrow">›</span>
+  </button>
+ </section>
+ <section class="summary">
+  <div class="sumhead"><strong>📊 আজকের সারসংক্ষেপ</strong><span id="date">তারিখ</span></div>
+  <div class="metrics">
+   <div class="metric"><i>🛒</i><small>মোট বিক্রয়</small><b>৳ ০.০০</b></div>
+   <div class="metric"><i>🛍️</i><small>মোট ক্রয়</small><b>৳ ০.০০</b></div>
+   <div class="metric"><i>🪙</i><small>লাভ</small><b>৳ ০.০০</b></div>
+  </div>
+ </section>
+</main>
+<nav class="nav">
+ <button class="active" onclick="navTo(this,'হোম')"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5v10a.5.5 0 0 1-.5.5H15v-7H9v7H3.5a.5.5 0 0 1-.5-.5z"/></svg>হোম</button>
+ <button onclick="navTo(this,'রিপোর্ট')"><svg viewBox="0 0 24 24"><path d="M3 19h18v2H3zm2-2V9h4v8zm6 0V3h4v14zm6 0v-6h4v6z"/></svg>রিপোর্ট</button>
+ <button onclick="navTo(this,'সেটিংস')"><svg viewBox="0 0 24 24"><path d="m19.4 13 .1-1-.1-1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.7-1L15 3h-4l-.4 3a8 8 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6-.1 1 .1 1-2 1.6 2 3.4 2.4-1a8 8 0 0 0 1.7 1L11 21h4l.4-3a8 8 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"/></svg>সেটিংস</button>
+ <button onclick="navTo(this,'প্রোফাইল')"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m-8 9a8 8 0 0 1 16 0z"/></svg>প্রোফাইল</button>
+</nav>
+<div class="toast" id="toast"></div>
+</div>
+<script>
+function toast(t){let e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(window.tt);window.tt=setTimeout(()=>e.classList.remove('show'),2200)}
+function openSection(n){toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।')}
+function navTo(b,n){document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(n!=='হোম')toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।')}
+function changeLanguage(){toast(document.getElementById('language').value==='bn'?'বাংলা ভাষা নির্বাচিত':'English selected')}
+document.getElementById('date').textContent=new Intl.DateTimeFormat('bn-BD',{day:'numeric',month:'short',year:'numeric'}).format(new Date());
+</script>
+</body></html>
