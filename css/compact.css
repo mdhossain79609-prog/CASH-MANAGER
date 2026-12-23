@@ -1,49 +1,62 @@
-/* CASH MANAGER — compact mobile layout update */
-.app{max-width:460px;padding-bottom:82px}
-.hero{padding:15px 13px 20px;border-radius:0 0 27px 27px}
-.mark{width:58px;height:58px;border-radius:16px}
-.mark svg{width:50px;height:50px}
-.brand{gap:9px}
-.brandname{font-size:24px;letter-spacing:-.8px}
-.brandname span{font-size:18px;margin-top:3px;padding:3px 6px}
-.tag{font-size:9px;margin-top:4px}
-.bell{width:38px;height:38px;font-size:18px}
-.store{margin-top:14px;padding:8px 9px;gap:7px;border-radius:16px}
-.shopico{width:42px;height:42px;font-size:25px;border-radius:12px}
-.details strong{font-size:14px}
-.details small{font-size:9px}
-.id{padding-left:8px}
-.id small{font-size:9px}
-.id strong{font-size:17px}
-.lang{font-size:11px;padding:7px 7px;border-radius:11px}
-main{padding:14px 12px}
-.heading{margin-bottom:9px}
-.heading h2{font-size:16px}
-.heading span{font-size:9px}
-.grid{gap:10px}
-.card{min-height:142px;border-radius:18px;padding:9px 7px 10px}
-.ico{width:59px;height:59px;margin-bottom:5px}
-.ctitle{font-size:16px}
-.sub{font-size:9px}
-.arrow{width:25px;height:25px;font-size:20px;right:8px;bottom:8px}
-.summary{margin-top:15px;border-radius:16px}
-.sumhead{padding:8px 10px}
-.sumhead strong{font-size:14px}
-.sumhead span{font-size:9px}
-.metrics{padding:9px 3px}
-.metric i{font-size:19px}
-.metric small{font-size:9px}
-.metric b{font-size:12px}
-.nav{height:68px;width:min(100%,460px)}
-.nav button{font-size:10px}
-.nav svg{width:22px;height:22px}
-.nav .active:after{bottom:4px;height:3px}
+/* CASH MANAGER — extra compact mobile layout */
+.app{max-width:420px;padding-bottom:68px}
+.hero{padding:10px 11px 13px;border-radius:0 0 22px 22px}
+.top{gap:6px}
+.brand{gap:7px}
+.mark{width:46px;height:46px;border-radius:12px}
+.mark svg{width:40px;height:40px}
+.brandname{font-size:19px;letter-spacing:-.5px}
+.brandname span{font-size:14px;margin-top:2px;padding:2px 5px;border-radius:5px}
+.tag{font-size:8px;margin-top:3px}
+.bell{width:32px;height:32px;font-size:15px}
+.bell b{font-size:9px;padding:2px 5px}
+.store{margin-top:10px;padding:6px 7px;gap:6px;border-radius:13px}
+.shopico{width:34px;height:34px;font-size:20px;border-radius:9px}
+.details strong{font-size:12px;line-height:1.2}
+.details small{font-size:8px}
+.id{padding-left:6px}
+.id small{font-size:8px}
+.id strong{font-size:14px}
+.lang{font-size:9px;padding:6px 5px;border-radius:9px}
+main{padding:10px 10px}
+.heading{margin:0 1px 7px}
+.heading h2{font-size:14px}
+.heading span{font-size:8px}
+.grid{gap:8px}
+.card{min-height:112px;border-radius:15px;padding:7px 5px 8px}
+.ico{width:46px;height:46px;margin-bottom:3px}
+.ctitle{font-size:13px;line-height:1.2}
+.sub{font-size:8px;margin-top:2px}
+.arrow{width:21px;height:21px;font-size:17px;right:6px;bottom:6px}
+.summary{margin-top:11px;border-radius:13px}
+.sumhead{padding:6px 8px}
+.sumhead strong{font-size:12px}
+.sumhead span{font-size:8px}
+.metrics{padding:7px 2px}
+.metric{padding:0 3px}
+.metric i{font-size:16px}
+.metric small{font-size:8px}
+.metric b{font-size:10px;margin-top:3px}
+.nav{height:58px;width:min(100%,420px);border-radius:15px 15px 0 0}
+.nav button{font-size:9px;gap:1px}
+.nav svg{width:19px;height:19px}
+.nav .active:after{bottom:3px;height:3px}
 @media(max-width:370px){
  .app{max-width:100%}
- .brandname{font-size:21px}
- .brandname span{font-size:16px}
- .card{min-height:132px}
- .ctitle{font-size:14px}
- .ico{width:54px;height:54px}
- .lang{font-size:10px;padding:6px}
+ .hero{padding:9px 9px 12px}
+ .mark{width:42px;height:42px}
+ .mark svg{width:36px;height:36px}
+ .brandname{font-size:17px}
+ .brandname span{font-size:13px}
+ .tag{font-size:7px}
+ .store{gap:5px;padding:5px}
+ .shopico{width:30px;height:30px;font-size:18px}
+ .details strong{font-size:11px}
+ .details small{font-size:7px}
+ .id strong{font-size:13px}
+ .lang{font-size:8px;padding:5px 4px}
+ .card{min-height:104px}
+ .ico{width:42px;height:42px}
+ .ctitle{font-size:12px}
+ .metric b{font-size:9px}
 }
