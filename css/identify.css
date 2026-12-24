@@ -3,6 +3,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: #f3f7fc;
@@ -136,19 +140,24 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 10px;
+  overflow-y: auto;
 }
 
 .modal[hidden] {
-  display: none;
+  display: none !important;
 }
 
 .modal-box {
   width: 100%;
   max-width: 440px;
+  max-height: 94vh;
+  max-height: 94dvh;
+  overflow-y: auto;
   background: white;
   border-radius: 16px;
   padding: 15px;
+  margin: auto;
 }
 
 .modal-heading {
@@ -156,29 +165,38 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  margin-bottom: 12px;
 }
 
 .modal-heading h2 {
   font-size: 17px;
+  line-height: 1.5;
+  margin: 0;
 }
 
 .close-btn {
+  flex-shrink: 0;
   border: 0;
   background: #edf2f7;
   border-radius: 50%;
-  width: 34px;
-  height: 34px;
-  font-size: 18px;
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
 }
 
 #cameraVideo,
 #capturedImage {
   display: block;
   width: 100%;
-  max-height: 55vh;
+  max-height: 38vh;
+  max-height: 38dvh;
   object-fit: contain;
   background: #101820;
   border-radius: 10px;
+}
+
+#capturedImage {
+  background: #f1f4f8;
 }
 
 .camera-actions {
@@ -189,13 +207,15 @@ body {
 }
 
 .action-btn {
-  flex: 1;
+  flex: 1 1 120px;
+  min-height: 48px;
   border: 0;
   border-radius: 9px;
   padding: 12px 9px;
   background: #087bd5;
   color: white;
   font-weight: bold;
+  font-size: 14px;
 }
 
 .action-btn.secondary {
@@ -205,8 +225,9 @@ body {
 
 #cameraMessage {
   color: #64758a;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0 2px;
 }
 
 @media (max-width: 370px) {
