@@ -109,7 +109,10 @@ function openSection(n){
     window.location.href = 'pages/identify.html';
     return;
   }
-
+if(n === 'স্টোরেজ'){
+  window.location.href = 'pages/products.html';
+  return;
+}
   toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।');
 
 }
