@@ -9,237 +9,217 @@
 
 body {
   margin: 0;
-  background: #f3f7fc;
-  color: #172b45;
-  font-family: Arial, "Noto Sans Bengali", sans-serif;
+  font-family: Arial, sans-serif;
+  background: #f2f6fc;
+  color: #172b4d;
 }
 
 .topbar {
+  background: #073477;
+  color: white;
+  padding: 15px;
   display: flex;
   align-items: center;
-  gap: 13px;
-  padding: 14px 16px;
-  background: #087bd5;
-  color: white;
+  gap: 15px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.topbar p {
+  margin: 4px 0 0;
+  font-size: 13px;
 }
 
 .back {
   color: white;
   text-decoration: none;
-  font-size: 30px;
-  line-height: 1;
-}
-
-.topbar h1 {
-  font-size: 17px;
-  margin: 0;
-}
-
-.topbar p {
-  font-size: 12px;
-  margin: 4px 0 0;
-  opacity: .9;
+  font-size: 27px;
 }
 
 .container {
+  padding: 16px;
   max-width: 650px;
   margin: auto;
-  padding: 18px 13px 30px;
 }
 
 .intro {
-  margin-bottom: 17px;
+  margin-bottom: 18px;
 }
 
 .intro h2 {
-  font-size: 21px;
-  margin: 0 0 6px;
+  margin-bottom: 5px;
 }
 
 .intro p {
-  color: #6a7b90;
-  font-size: 13px;
-  margin: 0;
+  color: #64748b;
 }
 
 .tools-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
 }
 
-.tool-card {
-  min-height: 124px;
-  border: 1px solid #e0e9f3;
-  border-radius: 13px;
+.tools-grid button {
+  border: 1px solid #dbe5f2;
   background: white;
-  padding: 13px 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 7px;
-  text-align: center;
-  color: #19334f;
-  cursor: pointer;
-  box-shadow: 0 2px 7px #19334f0b;
+  padding: 16px 8px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #073477;
+  min-height: 65px;
 }
 
-.tool-card:active {
-  transform: scale(.97);
-}
-
-.tool-card.primary {
-  border-color: #b9dcfa;
-  background: #edf6ff;
-}
-
-.tool-icon {
-  width: 37px;
-  height: 37px;
-  display: grid;
-  place-items: center;
-  color: #087bd5;
-}
-
-.tool-icon svg {
-  width: 31px;
-  height: 31px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.tool-card strong {
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.tool-card small {
-  font-size: 10px;
-  color: #718197;
+.tools-grid button:active {
+  background: #e3efff;
 }
 
 .message {
-  margin-top: 17px;
+  margin-top: 15px;
   padding: 13px;
+  background: #e0edff;
   border-radius: 10px;
-  background: #e7f3ff;
-  color: #18578a;
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .modal {
   position: fixed;
   inset: 0;
-  z-index: 10;
-  background: #071b30d9;
+  z-index: 100;
+  background: rgba(0, 0, 0, .75);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
-  overflow-y: auto;
-}
-
-.modal[hidden] {
-  display: none !important;
+  padding: 12px;
 }
 
 .modal-box {
+  background: white;
   width: 100%;
-  max-width: 440px;
-  max-height: 94vh;
+  max-width: 500px;
   max-height: 94dvh;
   overflow-y: auto;
-  background: white;
   border-radius: 16px;
-  padding: 15px;
-  margin: auto;
+  padding: 16px;
 }
 
 .modal-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
 }
 
 .modal-heading h2 {
-  font-size: 17px;
-  line-height: 1.5;
-  margin: 0;
+  font-size: 19px;
 }
 
 .close-btn {
-  flex-shrink: 0;
   border: 0;
-  background: #edf2f7;
-  border-radius: 50%;
-  width: 40px;
-  height: 40px;
-  font-size: 22px;
+  background: #ffe8e8;
+  color: #c62828;
+  padding: 9px 12px;
+  border-radius: 8px;
 }
 
 #cameraVideo,
 #capturedImage {
-  display: block;
   width: 100%;
-  max-height: 38vh;
   max-height: 38dvh;
   object-fit: contain;
-  background: #101820;
+  background: #111;
   border-radius: 10px;
-}
-
-#capturedImage {
-  background: #f1f4f8;
 }
 
 .camera-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 12px;
+  margin: 12px 0;
 }
 
 .action-btn {
-  flex: 1 1 120px;
-  min-height: 48px;
   border: 0;
-  border-radius: 9px;
-  padding: 12px 9px;
-  background: #087bd5;
+  background: #073477;
   color: white;
-  font-weight: bold;
+  padding: 12px 16px;
+  border-radius: 9px;
   font-size: 14px;
+  font-weight: 600;
 }
 
-.action-btn.secondary {
-  background: #e9eff5;
-  color: #29445e;
+.secondary {
+  background: #e7edf5;
+  color: #17365f;
 }
 
 #cameraMessage {
-  color: #64758a;
+  color: #64748b;
   font-size: 13px;
-  line-height: 1.6;
-  margin: 12px 0 2px;
 }
 
-@media (max-width: 370px) {
+#productFormPanel {
+  margin-top: 18px;
+  padding-top: 15px;
+  border-top: 2px solid #e5edf7;
+}
+
+#productFormPanel h2 {
+  color: #073477;
+  font-size: 19px;
+  margin-bottom: 6px;
+}
+
+#productFormPanel p {
+  color: #64748b;
+  font-size: 13px;
+}
+
+#productForm {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+#productForm label {
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 5px;
+}
+
+#productForm input,
+#productForm select,
+#productForm textarea {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 10px;
+  background: #fff;
+  color: #172b4d;
+  font-size: 15px;
+}
+
+#productForm textarea {
+  min-height: 85px;
+  resize: vertical;
+}
+
+#productForm button[type="submit"] {
+  margin-top: 12px;
+  min-height: 48px;
+  background: #087b45;
+}
+
+@media (max-width: 360px) {
   .tools-grid {
-    gap: 8px;
+    grid-template-columns: 1fr 1fr;
   }
 
-  .tool-card {
-    min-height: 116px;
-  }
-
-  .tool-card strong {
+  .tools-grid button {
     font-size: 12px;
+    padding: 12px 5px;
   }
 }
