@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="bn">
 <head>
@@ -25,15 +26,27 @@ main{padding:19px 15px}.heading{display:flex;justify-content:space-between;align
 .card:active{transform:scale(.975)}.card:before{content:"";position:absolute;z-index:-1;width:220px;height:220px;border:1px solid #ffffff28;border-radius:50%;top:-130px;left:-70px;box-shadow:0 0 0 16px #ffffff0d,0 0 0 32px #ffffff09}
 .card:after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(135deg,#ffffff20,transparent 48%,#001a4b20)}
 .scan{background:linear-gradient(145deg,#10a5ff,#0755d6 62%,#082c9c)}.purchase{background:linear-gradient(145deg,#13db72,#05a94f 60%,#00743d)}.sales{background:linear-gradient(145deg,#ff4051,#ed092b 65%,#b90023)}.storage{background:linear-gradient(145deg,#ffc12e,#ff9200 65%,#df6100)}
-.ico{width:76px;height:76px;margin-bottom:7px;filter:drop-shadow(0 5px 3px #001d5545)}.ctitle{font-size:20px;font-weight:800;line-height:1.25;text-align:center;text-shadow:0 2px 3px #00214c40}.sub{font:700 11px Inter;margin-top:3px;color:#fff8d9}.arrow{position:absolute;right:10px;bottom:12px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:white;color:#0649a9;font:900 24px Inter;box-shadow:0 3px 8px #00285b40}
-.summary{margin-top:21px;border-radius:19px;background:white;border:1px solid #cfe1ff;box-shadow:var(--shadow);overflow:hidden}.sumhead{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;background:linear-gradient(90deg,#e8f2ff,#fff);border-bottom:1px solid #dce9fb}.sumhead strong{font-size:16px}.sumhead span{font-size:11px;color:#53709a}.metrics{display:grid;grid-template-columns:repeat(3,1fr);padding:12px 4px}.metric{text-align:center;padding:0 5px;border-right:1px solid #d8e5f7}.metric:last-child{border:0}.metric i{font-style:normal;font-size:23px;display:block}.metric small{display:block;color:#63799b;font-size:11px}.metric b{display:block;font:800 15px Inter;color:#092e70;margin-top:5px;white-space:nowrap}
+.ico{width:76px;height:76px;margin-bottom:7px;filter:drop-shadow(0 5px 3px #001d5545)}
+.ctitle{font-size:23px;font-weight:800;line-height:1.3;text-align:center;text-shadow:0 2px 3px #00214c40}
+.sub{font:700 12px Inter;margin-top:5px;color:#fff8d9}
+.arrow{position:absolute;right:10px;bottom:12px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:white;color:#0649a9;font:900 24px Inter;box-shadow:0 3px 8px #00285b40}
+.summary{margin-top:21px;border-radius:19px;background:white;border:1px solid #cfe1ff;box-shadow:var(--shadow);overflow:hidden}
+.sumhead{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;background:linear-gradient(90deg,#e8f2ff,#fff);border-bottom:1px solid #dce9fb}
+.sumhead strong{font-size:16px}.sumhead span{font-size:11px;color:#53709a}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);padding:12px 4px}
+.metric{text-align:center;padding:0 5px;border-right:1px solid #d8e5f7}.metric:last-child{border:0}
+.metric i{font-style:normal;font-size:23px;display:block}
+.metric small{display:block;color:#405d86;font-size:14px;font-weight:700}
+.metric b{display:block;font:800 15px Inter;color:#092e70;margin-top:5px;white-space:nowrap}
 .nav{position:fixed;z-index:10;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,520px);height:78px;padding-bottom:env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(4,1fr);background:linear-gradient(110deg,#05296b,#06449d);border-radius:22px 22px 0 0;box-shadow:0 -5px 20px #092f7025;border-top:1px solid #4b91e8}
 .nav button{border:0;background:none;color:#eaf3ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative;font-size:12px;font-weight:600}.nav svg{width:25px;height:25px;fill:currentColor}.nav .active{color:#ffd12d}.nav .active:after{content:"";position:absolute;bottom:5px;width:55%;height:4px;border-radius:9px;background:#ffd12d}
 .toast{position:fixed;z-index:20;left:50%;bottom:90px;transform:translateX(-50%);background:#102e63;color:white;padding:10px 16px;border-radius:12px;box-shadow:var(--shadow);font-size:13px;opacity:0;pointer-events:none;transition:.2s;max-width:90%;text-align:center}.toast.show{opacity:1}
-@media(max-width:370px){.hero{padding-left:12px;padding-right:12px}.mark{width:60px;height:60px}.mark svg{width:53px;height:53px}.brand{gap:8px}.tag{font-size:9px}.store{gap:7px;padding:9px}.shopico{width:43px;height:43px;font-size:26px}.details strong{font-size:15px}.id{padding-left:8px}.id strong{font-size:18px}.lang{padding:8px 6px;font-size:11px}.card{min-height:158px}.ctitle{font-size:17px}.ico{width:67px;height:67px}.metric b{font-size:12px}}
+@media(max-width:370px){
+.hero{padding-left:12px;padding-right:12px}.mark{width:60px;height:60px}.mark svg{width:53px;height:53px}.brand{gap:8px}.tag{font-size:9px}.store{gap:7px;padding:9px}.shopico{width:43px;height:43px;font-size:26px}.details strong{font-size:15px}.id{padding-left:8px}.id strong{font-size:18px}.lang{padding:8px 6px;font-size:11px}.card{min-height:158px}.ctitle{font-size:20px}.ico{width:67px;height:67px}.metric b{font-size:12px}
+}
 @media(min-width:600px){body{padding:20px 0}.app{border-radius:28px;min-height:calc(100dvh - 40px)}.nav{bottom:20px;border-radius:20px}}
 </style>
- <link rel="stylesheet" href="css/compact.css">
+<link rel="stylesheet" href="css/compact.css">
 </head>
 <body>
 <div class="app">
@@ -66,7 +79,7 @@ main{padding:19px 15px}.heading{display:flex;justify-content:space-between;align
  <section class="grid">
   <button class="card scan" onclick="openSection('পণ্য শনাক্তকরণ')">
    <svg class="ico" viewBox="0 0 100 100" fill="none"><path d="M15 34V19Q15 12 23 12H38M62 12H77Q85 12 85 20V34M15 66V81Q15 88 23 88H38M62 88H77Q85 88 85 80V66" stroke="white" stroke-width="7" stroke-linecap="round"/><path d="M31 32V66M40 32V66M49 32V66M58 32V66M67 32V66" stroke="white" stroke-width="4"/><circle cx="68" cy="68" r="17" fill="#092f83" stroke="#d7edff" stroke-width="5"/><circle cx="68" cy="68" r="8" fill="#3bbcff"/></svg>
-   <span class="ctitle">অন্যান্য শনাক্তকরণ</span><span class="sub">SCAN &amp; IDENTIFY</span><span class="arrow">›</span>
+   <span class="ctitle">পণ্য শনাক্তকরণ</span><span class="sub">PRODUCT IDENTIFICATION</span><span class="arrow">›</span>
   </button>
   <button class="card purchase" onclick="openSection('ক্রয়')">
    <svg class="ico" viewBox="0 0 100 100" fill="none"><path d="M12 19H25L35 68H78L90 34H29" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="43" cy="82" r="7" fill="white"/><circle cx="73" cy="82" r="7" fill="white"/><rect x="42" y="12" width="17" height="19" rx="3" fill="#ffdb55"/><rect x="64" y="8" width="17" height="23" rx="3" fill="#ffdb55"/></svg>
@@ -93,31 +106,39 @@ main{padding:19px 15px}.heading{display:flex;justify-content:space-between;align
 <nav class="nav">
  <button class="active" onclick="navTo(this,'হোম')"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5v10a.5.5 0 0 1-.5.5H15v-7H9v7H3.5a.5.5 0 0 1-.5-.5z"/></svg>হোম</button>
  <button onclick="navTo(this,'রিপোর্ট')"><svg viewBox="0 0 24 24"><path d="M3 19h18v2H3zm2-2V9h4v8zm6 0V3h4v14zm6 0v-6h4v6z"/></svg>রিপোর্ট</button>
- <button onclick="navTo(this,'সেটিংস')"><svg viewBox="0 0 24 24"><path d="m19.4 13 .1-1-.1-1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.7-1L15 3h-4l-.4 3a8 8 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6-.1 1 .1 1-2 1.6 2 3.4 2.4-1a8 8 0 0 0 1.7 1L11 21h4l.4-3a8 8 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"/></svg>সেটিংস</button>
+ <button onclick="navTo(this,'সেটিংস')"><svg viewBox="0 0 24 24"><path d="m19.4 13 .1-1-.1-1 2-1.6-2-3.4-2.4 1a8 8 0 0 0-1.7-1L15 3h-4l-.4 3a8 8 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6-.1 1 .1 1-2 1.6 2 3.4 2.4-1a8 8 0 0 0 1.7 1L11 21h4l.4-3a8 8 0 0 0 1.7-1l2.4 1 2.4 1-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7"/></svg>সেটিংস</button>
  <button onclick="navTo(this,'প্রোফাইল')"><svg viewBox="0 0 24 24"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m-8 9a8 8 0 0 1 16 0z"/></svg>প্রোফাইল</button>
 </nav>
 <div class="toast" id="toast"></div>
 </div>
 <script>
-function toast(t){let e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(window.tt);window.tt=setTimeout(()=>e.classList.remove('show'),2200)}
+function toast(t){
+ let e=document.getElementById('toast');
+ e.textContent=t;
+ e.classList.add('show');
+ clearTimeout(window.tt);
+ window.tt=setTimeout(()=>e.classList.remove('show'),2200);
+}
 function openSection(n){
-
-  if(
-    n === 'পণ্য শনাক্তকরণ' ||
-    n === 'অন্যান্য শনাক্তকরণ'
-  ){
-    window.location.href = 'pages/identify.html';
-    return;
-  }
-if(n === 'স্টোরেজ'){
-  window.location.href = 'pages/products.html';
+ if(n==='পণ্য শনাক্তকরণ'){
+  window.location.href='pages/identify.html';
   return;
+ }
+ if(n==='স্টোরেজ'){
+  window.location.href='pages/products.html';
+  return;
+ }
+ toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।');
 }
-  toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।');
-
+function navTo(b,n){
+ document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));
+ b.classList.add('active');
+ if(n!=='হোম')toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।');
 }
-function navTo(b,n){document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(n!=='হোম')toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।')}
-function changeLanguage(){toast(document.getElementById('language').value==='bn'?'বাংলা ভাষা নির্বাচিত':'English selected')}
+function changeLanguage(){
+ toast(document.getElementById('language').value==='bn'?'বাংলা ভাষা নির্বাচিত':'English selected');
+}
 document.getElementById('date').textContent=new Intl.DateTimeFormat('bn-BD',{day:'numeric',month:'short',year:'numeric'}).format(new Date());
 </script>
-</body></html>
+</body>
+</html>
