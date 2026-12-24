@@ -1,1 +1,35 @@
-
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700;800&family=Inter:wght@600;700;800;900&display=swap');
+:root{--navy:#082e75;--blue:#0866df;--ink:#102c5c;--muted:#6b7f9e;--line:#dce7f7;--paper:#f1f6ff}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(145deg,#062b70,#0875d8 48%,#eaf3ff 48%);font-family:'Hind Siliguri',sans-serif;color:var(--ink);padding:22px 14px 30px}
+.auth-shell{width:min(100%,440px);margin:0 auto}
+.brand{display:flex;align-items:center;justify-content:center;gap:12px;color:white;margin:8px auto 22px}
+.brand-logo{width:62px;height:62px;border-radius:17px;background:#fff;display:grid;place-items:center;box-shadow:0 8px 20px #001b5140;flex:none}
+.brand-logo svg{width:54px;height:54px}
+.brand-name{font:900 25px/.98 Inter,sans-serif;letter-spacing:-1px}
+.brand-name span{display:block;margin-top:4px;background:linear-gradient(90deg,#0b76e8,#06439e);padding:3px 6px;border-radius:5px;font-size:19px;letter-spacing:0}
+.brand p{margin:5px 0 0;font-size:10px;color:#e6f2ff;font-weight:600}
+.auth-card{background:#fff;border:1px solid #dce8fa;border-radius:24px;padding:22px 19px;box-shadow:0 15px 38px #00265b30}
+.eyebrow{font:800 9px Inter,sans-serif;color:#1670d4;letter-spacing:1.1px}
+.welcome h1{font-size:22px;line-height:1.35;margin:7px 0 4px;color:#092e70}
+.welcome p{font-size:12px;color:var(--muted);margin:0 0 17px}
+.tabs{display:grid;grid-template-columns:1fr 1fr;background:#edf4ff;border-radius:12px;padding:4px;gap:4px;margin-bottom:18px}
+.tab{border:0;border-radius:9px;padding:10px 5px;background:transparent;color:#526b91;font-weight:700;font-size:13px}
+.tab.active{background:linear-gradient(110deg,#0876e8,#0649ad);color:#fff;box-shadow:0 4px 10px #0752ad35}
+.form-panel label{display:block;font-size:12px;font-weight:700;margin:12px 0 5px;color:#173968}
+.form-panel input:not([type=checkbox]),.form-panel select{width:100%;height:44px;border:1px solid #d5e2f4;border-radius:10px;padding:0 12px;background:#fbfdff;color:#15345f;font:500 13px 'Hind Siliguri',sans-serif;outline:none}
+.form-panel input:focus,.form-panel select:focus{border-color:#1674e5;box-shadow:0 0 0 3px #1674e51a}
+.primary-btn{width:100%;border:0;border-radius:11px;margin-top:19px;padding:12px 15px;background:linear-gradient(110deg,#0876e8,#06449e);color:white;font-weight:800;font-size:15px;box-shadow:0 6px 14px #0752ad35}
+.primary-btn span{float:right;font:800 20px Inter;line-height:20px}
+.text-btn{display:block;border:0;background:transparent;color:#1265c2;font-size:12px;font-weight:700;margin:12px auto 0}
+.form-note{background:#eef6ff;border-left:3px solid #1674e5;border-radius:7px;padding:9px 10px;color:#42618a;font-size:11px;margin-bottom:10px}
+.check-row{display:flex!important;align-items:flex-start;gap:8px;font-weight:500!important;line-height:1.4;margin-top:15px!important}
+.check-row input{margin-top:3px;accent-color:#0866df}
+.id-note{font-size:10px;color:#7183a0;line-height:1.5;margin:9px 0 0}
+.language-row{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #edf1f8;margin-top:18px;padding-top:13px;color:#6b7f9e;font-size:11px}
+.language-row select{border:1px solid var(--line);border-radius:8px;padding:6px 9px;background:#fff;color:#173968;font:600 11px 'Hind Siliguri',sans-serif}
+footer{text-align:center;color:#e8f3ff;font-size:10px;margin:17px 0 0}
+.toast{position:fixed;z-index:5;left:50%;bottom:22px;transform:translate(-50%,15px);opacity:0;pointer-events:none;background:#102e63;color:#fff;padding:10px 15px;border-radius:10px;font-size:12px;box-shadow:0 6px 20px #001b5140;transition:.2s;max-width:90%;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+[hidden]{display:none!important}
+@media(max-width:360px){body{padding:14px 10px}.auth-card{padding:18px 14px}.brand-name{font-size:22px}.welcome h1{font-size:19px}.tab{font-size:11px}}
