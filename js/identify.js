@@ -144,9 +144,11 @@ document.getElementById("captureBtn")
       window.CMCamera.stop();
 
     } catch (error) {
-      cameraMessage.textContent =
-        "ছবি তোলা যায়নি। আবার চেষ্টা করুন।";
-    }
+  console.error("Photo Capture Error:", error);
+
+  cameraMessage.textContent =
+    "সমস্যা: " + (error.message || error.name || "অজানা ত্রুটি");
+}
   });
 
 document.getElementById("retakeBtn")
