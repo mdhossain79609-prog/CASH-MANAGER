@@ -121,6 +121,10 @@ document.getElementById("stopCamera")
 document.getElementById("captureBtn")
   .addEventListener("click", async () => {
     try {
+      console.log("Camera stream:", window.CMCamera.stream);
+console.log("Video stream:", cameraVideo.srcObject);
+console.log("Video readyState:", cameraVideo.readyState);
+console.log("Video dimensions:", cameraVideo.videoWidth, cameraVideo.videoHeight);
       const photo = await window.CMCamera.capture(cameraVideo);
 
       if (!photo) {
