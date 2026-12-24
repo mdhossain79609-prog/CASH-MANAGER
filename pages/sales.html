@@ -1,0 +1,58 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#073477">
+<title>বিক্রয় - CASH MANAGER</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f6ff;font-family:Arial,sans-serif;color:#09285f}
+header{background:#073477;color:white;padding:18px;display:flex;align-items:center;gap:14px}
+.back{background:white;color:#073477;text-decoration:none;padding:10px 15px;border-radius:9px;font-size:22px}
+main{max-width:550px;margin:auto;padding:18px}
+h2{margin-top:8px}
+.option{display:block;width:100%;padding:25px 15px;margin:17px 0;border:0;border-radius:17px;color:white;text-align:left;font-size:21px;font-weight:bold}
+.option small{display:block;font-size:13px;font-weight:normal;margin-top:8px}
+.storage{background:linear-gradient(135deg,#0878ed,#073477)}
+.delivery{background:linear-gradient(135deg,#08a957,#006b3c)}
+</style>
+</head>
+<body>
+
+<header>
+<a class="back" href="../index.html">←</a>
+<div>
+<h2 style="margin:0">CASH MANAGER</h2>
+<small>বিক্রয় বিভাগ</small>
+</div>
+</header>
+
+<main>
+<h2>বিক্রয়ের পদ্ধতি নির্বাচন করুন</h2>
+
+<button class="option storage" onclick="openStorageSales()">
+📦 স্টোরেজ পণ্য
+<small>নিজের স্টোরেজে থাকা পণ্য বিক্রি করুন</small>
+</button>
+
+<button class="option delivery" onclick="openDelivery()">
+🚚 পণ্য ডেলিভারি
+<small>ক্রেতার অর্ডার ও ডেলিভারি পরিচালনা করুন</small>
+</button>
+
+</main>
+
+<script>
+function openStorageSales(){
+ alert('স্টোরেজ পণ্য বিক্রির ব্যবস্থা পরবর্তী ধাপে তৈরি হবে।');
+}
+
+function openDelivery(){
+ alert('পণ্য ডেলিভারি ব্যবস্থা পরবর্তী ধাপে তৈরি হবে।');
+}
+</script>
+
+</body>
+</html>
