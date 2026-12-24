@@ -4,103 +4,71 @@
 window.CMCamera = {
   stream: null,
 
-  // ক্যামেরা চালু
   async start(videoElement) {
-    try {
-      this.stop();
+    this.stop();
 
-      if (!navigator.mediaDevices?.getUserMedia) {
-        throw new Error("এই ব্রাউজারে ক্যামেরা সুবিধা নেই");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("ক্যামেরা সুবিধা পাওয়া যাচ্ছে না");
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: false
+    });
+
+    this.stream = stream;
+    videoElement.srcObject = stream;
+    videoElement.setAttribute("playsinline", "");
+    videoElement.muted = true;
+
+    await new Promise((resolve, reject) => {
+      if (videoElement.readyState >= 2 && videoElement.videoWidth) {
+        resolve();
+        return;
       }
 
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: { ideal: "environment" }
-        },
-        audio: false
-      });
+      videoElement.onloadeddata = resolve;
+      videoElement.onerror = () => reject(new Error("ভিডিও চালু হয়নি"));
+    });
 
-      videoElement.srcObject = this.stream;
-      videoElement.setAttribute("playsinline", "");
-      videoElement.muted = true;
+    await videoElement.play();
 
-      await new Promise((resolve, reject) => {
-        if (videoElement.readyState >= 2 &&
-            videoElement.videoWidth > 0) {
-          resolve();
-          return;
-        }
-
-        videoElement.onloadedmetadata = () => resolve();
-        videoElement.onerror = () =>
-          reject(new Error("ভিডিও চালু হয়নি"));
-      });
-
-      await videoElement.play();
-
-      return true;
-
-    } catch (error) {
-      console.error("Camera Error:", error);
-      this.stop();
-      throw error;
-    }
+    return true;
   },
 
-  // ছবি তোলা
   async capture(videoElement) {
-    if (!this.stream || !this.stream.active) {
-      throw new Error("ক্যামেরা চালু নেই");
+    const stream = videoElement.srcObject;
+
+    if (!stream || !stream.active) {
+      throw new Error("ভিডিও স্ট্রিম সক্রিয় নেই");
     }
 
-    if (videoElement.readyState < 2) {
-      throw new Error("ক্যামেরা প্রস্তুত হয়নি");
-    }
-
-    const width = videoElement.videoWidth;
-    const height = videoElement.videoHeight;
-
-    if (!width || !height) {
-      throw new Error("ভিডিওর আকার পাওয়া যায়নি");
+    if (!videoElement.videoWidth || !videoElement.videoHeight) {
+      throw new Error("ক্যামেরার ছবি এখনো প্রস্তুত নয়");
     }
 
     const canvas = document.createElement("canvas");
-
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = videoElement.videoWidth;
+    canvas.height = videoElement.videoHeight;
 
     const context = canvas.getContext("2d");
+    if (!context) throw new Error("Canvas চালু হয়নি");
 
-    if (!context) {
-      throw new Error("ছবি তৈরির ব্যবস্থা পাওয়া যায়নি");
-    }
+    context.drawImage(videoElement, 0, 0);
 
-    context.drawImage(
-      videoElement,
-      0,
-      0,
-      width,
-      height
-    );
-
-    const photo = await new Promise((resolve, reject) => {
+    return await new Promise((resolve, reject) => {
       canvas.toBlob(blob => {
-        if (blob) {
-          resolve(blob);
-        } else {
-          reject(new Error("ছবি তৈরি করা যায়নি"));
-        }
+        if (blob) resolve(blob);
+        else reject(new Error("ছবি তৈরি করা যায়নি"));
       }, "image/jpeg", 0.90);
     });
-
-    return photo;
   },
 
-  // ক্যামেরা বন্ধ
   stop() {
     if (this.stream) {
       this.stream.getTracks().forEach(track => track.stop());
-      this.stream = null;
     }
+
+    this.stream = null;
   }
 };
