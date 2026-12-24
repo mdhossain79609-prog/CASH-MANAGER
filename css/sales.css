@@ -1,1 +1,269 @@
 
+/* CASH MANAGER - SALES DESIGN */
+
+*{
+  box-sizing:border-box;
+}
+
+body{
+  margin:0;
+  background:#f1f5fb;
+  color:#102c59;
+  font-family:Arial,"Hind Siliguri",sans-serif;
+}
+
+.topbar{
+  display:flex;
+  align-items:center;
+  gap:13px;
+  padding:15px;
+  background:#073477;
+  color:white;
+}
+
+.topbar h1{
+  margin:0;
+  font-size:20px;
+}
+
+.topbar p{
+  margin:4px 0 0;
+  font-size:13px;
+  color:#d6e5ff;
+}
+
+.back{
+  width:42px;
+  height:42px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:10px;
+  background:white;
+  color:#073477;
+  text-decoration:none;
+  font-size:26px;
+  font-weight:bold;
+}
+
+.container{
+  width:100%;
+  max-width:650px;
+  margin:auto;
+  padding:15px;
+}
+
+.page-heading{
+  margin:12px 0 18px;
+}
+
+.page-heading h2{
+  margin:0;
+  font-size:23px;
+}
+
+.page-heading p,
+.section-heading p{
+  margin:5px 0;
+  color:#64748b;
+  font-size:13px;
+}
+
+.sales-menu{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-bottom:22px;
+}
+
+.menu-card{
+  padding:16px 9px;
+  border:2px solid #dce6f4;
+  border-radius:14px;
+  background:white;
+  color:#173967;
+  text-align:left;
+  cursor:pointer;
+}
+
+.menu-card span{
+  display:block;
+  font-size:27px;
+  margin-bottom:8px;
+}
+
+.menu-card strong{
+  display:block;
+  font-size:15px;
+}
+
+.menu-card small{
+  display:block;
+  margin-top:6px;
+  color:#64748b;
+  line-height:1.5;
+}
+
+.menu-card.active{
+  border-color:#0866df;
+  background:#eaf3ff;
+}
+
+.section-heading{
+  margin:22px 0 11px;
+}
+
+.section-heading h2{
+  margin:0;
+  font-size:19px;
+}
+
+.panel{
+  padding:16px;
+  background:white;
+  border:1px solid #e0e8f3;
+  border-radius:15px;
+  margin-bottom:15px;
+  box-shadow:0 3px 12px #102c5908;
+}
+
+label{
+  display:block;
+  margin:12px 0 6px;
+  font-size:14px;
+  font-weight:700;
+}
+
+input,
+select,
+textarea{
+  width:100%;
+  min-height:44px;
+  padding:11px;
+  border:1px solid #cbd8e9;
+  border-radius:9px;
+  background:#f9fbff;
+  color:#102c59;
+  font:inherit;
+  font-size:14px;
+  outline:none;
+}
+
+input:focus,
+select:focus,
+textarea:focus{
+  border-color:#0866df;
+}
+
+textarea{
+  min-height:75px;
+  resize:vertical;
+}
+
+.form-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+}
+
+.product-info{
+  margin-top:12px;
+  padding:12px;
+  border-radius:10px;
+  background:#eff6ff;
+  color:#28517f;
+  font-size:13px;
+  line-height:1.7;
+}
+
+.primary-btn,
+.confirm-btn{
+  width:100%;
+  min-height:47px;
+  margin-top:15px;
+  padding:12px;
+  border:0;
+  border-radius:10px;
+  color:white;
+  font-size:15px;
+  font-weight:700;
+  background:#0866df;
+  cursor:pointer;
+}
+
+.confirm-btn{
+  background:#079653;
+  margin-top:20px;
+}
+
+.empty{
+  padding:15px 5px;
+  text-align:center;
+  color:#8794a7;
+  font-size:14px;
+}
+
+.total-box{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:15px 0 2px;
+  margin-top:12px;
+  border-top:1px solid #e1e9f3;
+  font-weight:700;
+}
+
+.total-box strong{
+  font-size:20px;
+  color:#0754bc;
+}
+
+.payment-summary{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:16px;
+}
+
+.payment-summary div{
+  padding:13px;
+  border-radius:10px;
+  background:#edf5ff;
+}
+
+.payment-summary span{
+  display:block;
+  color:#64748b;
+  font-size:13px;
+}
+
+.payment-summary strong{
+  display:block;
+  margin-top:6px;
+  font-size:17px;
+}
+
+.coming-soon{
+  text-align:center;
+  padding:30px 18px;
+  line-height:1.8;
+}
+
+[hidden]{
+  display:none!important;
+}
+
+@media(max-width:380px){
+  .container{
+    padding:11px;
+  }
+
+  .form-grid{
+    grid-template-columns:1fr;
+    gap:0;
+  }
+
+  .menu-card{
+    padding:13px 8px;
+  }
+}
