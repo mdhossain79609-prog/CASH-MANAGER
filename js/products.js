@@ -1,5 +1,5 @@
 
-/* CASH MANAGER - Saved Products Manager */
+/* CASH MANAGER - STORAGE & BATCH MANAGER */
 
 const productList = document.getElementById("productList");
 const totalProducts = document.getElementById("totalProducts");
@@ -19,48 +19,99 @@ function saveProducts(products) {
     localStorage.setItem("cm_products", JSON.stringify(products));
     return true;
   } catch (error) {
-    alert("পণ্য সংরক্ষণ করা যায়নি।");
+    alert("তথ্য সংরক্ষণ করা যায়নি।");
     return false;
   }
 }
 
 function createElement(tag, className, text) {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text !== undefined) element.textContent = text;
-  return element;
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
-/* MODAL DESIGN */
+function today() {
+  const d = new Date();
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0")
+  ].join("-");
+}
+
+function money(value) {
+  return Number(value || 0).toLocaleString("en-BD", {
+    maximumFractionDigits: 2
+  }) + " টাকা";
+}
+
+function getBatches(product) {
+  return Array.isArray(product.batches) ? product.batches : [];
+}
+
+function getStock(product) {
+  return getBatches(product).reduce(
+    (sum, batch) => sum + Math.max(0, Number(batch.qty) || 0),
+    0
+  );
+}
+
+function getAverageCost(product) {
+  const batches = getBatches(product);
+  const qty = getStock(product);
+
+  if (!qty) return 0;
+
+  const total = batches.reduce((sum, batch) => {
+    return sum +
+      Math.max(0, Number(batch.qty) || 0) *
+      Math.max(0, Number(batch.cost) || 0);
+  }, 0);
+
+  return total / qty;
+}
+
+function makeId() {
+  return "B-" + Date.now() + "-" +
+    Math.floor(1000 + Math.random() * 9000);
+}
+
+/* MODAL STYLE */
+
 const modalStyle = document.createElement("style");
+
 modalStyle.textContent = `
 .cm-modal{
  position:fixed;inset:0;z-index:9999;
  background:#071c3dcc;display:flex;
  align-items:center;justify-content:center;
- padding:14px;
+ padding:12px;
 }
 .cm-modal[hidden]{display:none!important}
 .cm-dialog{
- width:100%;max-width:450px;max-height:90dvh;
+ width:100%;max-width:470px;max-height:92dvh;
  overflow-y:auto;background:#fff;border-radius:18px;
- padding:18px;color:#09285f;
+ padding:17px;color:#09285f;
  box-shadow:0 10px 35px #001b5140;
 }
-.cm-dialog h2{margin:0 0 15px;font-size:21px}
+.cm-dialog h2{margin:0 0 14px;font-size:21px}
 .cm-dialog label{
  display:block;font-weight:700;margin-top:11px;
  font-size:14px;
 }
 .cm-dialog input,.cm-dialog textarea{
- width:100%;padding:11px;margin-top:5px;
+ width:100%;box-sizing:border-box;
+ padding:11px;margin-top:5px;
  border:1px solid #cbdaf0;border-radius:9px;
  font:inherit;color:#09285f;background:#f8fbff;
 }
-.cm-dialog textarea{min-height:75px;resize:vertical}
-.cm-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:17px}
+.cm-dialog textarea{min-height:70px}
+.cm-actions{
+ display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;
+}
 .cm-actions button{
- flex:1;min-width:90px;padding:11px 8px;
+ flex:1;min-width:90px;padding:11px 7px;
  border:0;border-radius:9px;font-weight:700;
  color:white;background:#0866df;
 }
@@ -71,24 +122,52 @@ modalStyle.textContent = `
  font-size:14px;overflow-wrap:anywhere;
 }
 .cm-detail-image{
- width:100%;max-height:210px;object-fit:contain;
+ width:100%;max-height:190px;object-fit:contain;
  border-radius:12px;background:#f1f6ff;margin-bottom:12px;
 }
-.product-actions{
+.cm-stock-box{
+ background:#eff6ff;border:1px solid #d6e7ff;
+ padding:12px;border-radius:12px;margin:12px 0;
+}
+.cm-stock-number{
+ font-size:25px;font-weight:800;color:#0754bc;
+}
+.cm-batch{
+ border:1px solid #dce6f3;border-radius:10px;
+ padding:11px;margin:9px 0;background:#f9fbff;
+}
+.cm-batch strong{color:#0754bc}
+.cm-actions-list{
  display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;
 }
-.product-actions button{
+.cm-actions-list button{
  flex:1;min-width:75px;padding:9px 5px;
  border:0;border-radius:8px;color:white;
- font-weight:700;font-size:13px;
+ font-weight:700;font-size:12px;
 }
 .cm-view-btn{background:#0866df}
 .cm-edit-btn{background:#08a957}
+.cm-add-btn{background:#7045cf}
+.cm-history-btn{background:#087f91}
+.cm-adjust-btn{background:#d17b13}
 .cm-delete-btn{background:#dc263e}
+.cm-stock-label{
+ display:inline-block;background:#e0f2fe;
+ color:#075985;padding:5px 9px;
+ border-radius:20px;font-size:12px;font-weight:700;
+ margin-top:5px;
+}
+.cm-note{
+ background:#fff7e6;color:#80520b;
+ padding:10px;border-radius:9px;
+ font-size:13px;margin-top:10px;
+}
 `;
+
 document.head.appendChild(modalStyle);
 
-/* CREATE MODAL */
+/* MODAL */
+
 const modal = createElement("div", "cm-modal");
 modal.hidden = true;
 
@@ -108,7 +187,8 @@ function openModal(title) {
   const closeButton = createElement("button", "cancel", "বন্ধ করুন");
   closeButton.type = "button";
   closeButton.style.cssText =
-    "width:100%;padding:10px;border:0;border-radius:9px;background:#64748b;color:white;font-weight:700;margin-top:14px";
+    "width:100%;padding:11px;border:0;border-radius:9px;" +
+    "background:#64748b;color:white;font-weight:700;margin-top:14px";
 
   closeButton.addEventListener("click", closeModal);
 
@@ -120,7 +200,319 @@ modal.addEventListener("click", event => {
   if (event.target === modal) closeModal();
 });
 
+/* SAVE BATCH */
+
+function addStock(product) {
+  const closeButton = openModal("নতুন মাল যোগ করুন");
+
+  const form = createElement("form");
+
+  const fields = [
+    { key: "qty", label: "কত পরিমাণ মাল এসেছে", type: "number", required: true },
+    { key: "cost", label: "প্রতি পিস / এককের ক্রয়মূল্য", type: "number", required: true },
+    { key: "date", label: "মাল আসার তারিখ", type: "date", required: true },
+    { key: "supplier", label: "সরবরাহকারী / কোম্পানি" }
+  ];
+
+  const inputs = {};
+
+  fields.forEach(field => {
+    const label = createElement("label", "", field.label);
+    const input = document.createElement("input");
+
+    input.type = field.type || "text";
+    input.required = !!field.required;
+
+    if (field.type === "number") {
+      input.min = "0";
+      input.step = "any";
+    }
+
+    if (field.key === "date") input.value = today();
+
+    label.appendChild(input);
+    form.appendChild(label);
+    inputs[field.key] = input;
+  });
+
+  const note = createElement(
+    "div",
+    "cm-note",
+    "প্রতিবার মাল এলে আলাদা ব্যাচ তৈরি হবে। আগের ব্যাচের তথ্য পরিবর্তন হবে না।"
+  );
+
+  form.appendChild(note);
+
+  const actions = createElement("div", "cm-actions");
+  const saveButton = createElement("button", "", "মাল যোগ করুন");
+  saveButton.type = "submit";
+
+  const cancelButton = createElement("button", "cancel", "বাতিল");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", closeModal);
+
+  actions.append(saveButton, cancelButton);
+  form.appendChild(actions);
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const qty = Number(inputs.qty.value);
+    const cost = Number(inputs.cost.value);
+
+    if (!Number.isFinite(qty) || qty <= 0 ||
+        !Number.isFinite(cost) || cost < 0) {
+      alert("সঠিক পরিমাণ ও ক্রয়মূল্য লিখুন।");
+      return;
+    }
+
+    const products = getProducts();
+    const index = products.findIndex(
+      item => item.productId === product.productId
+    );
+
+    if (index === -1) {
+      alert("পণ্যটি পাওয়া যায়নি।");
+      closeModal();
+      return;
+    }
+
+    if (!Array.isArray(products[index].batches)) {
+      products[index].batches = [];
+    }
+
+    if (!Array.isArray(products[index].stockHistory)) {
+      products[index].stockHistory = [];
+    }
+
+    const batch = {
+      batchId: makeId(),
+      qty: qty,
+      cost: cost,
+      date: inputs.date.value,
+      supplier: inputs.supplier.value.trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    products[index].batches.push(batch);
+
+    products[index].stockHistory.push({
+      type: "add",
+      batchId: batch.batchId,
+      qty: qty,
+      date: batch.date,
+      cost: cost,
+      note: "নতুন মাল যোগ"
+    });
+
+    if (saveProducts(products)) {
+      closeModal();
+      renderProducts();
+      alert("নতুন মাল সফলভাবে স্টোরেজে যোগ হয়েছে!");
+    }
+  });
+
+  dialog.append(form, closeButton);
+}
+
+/* STOCK CORRECTION */
+
+function adjustStock(product) {
+  const closeButton = openModal("স্টক সংশোধন");
+
+  const current = getStock(product);
+
+  const info = createElement(
+    "div",
+    "cm-stock-box",
+    "বর্তমান স্টক: " + current + " " + (product.unit || "একক")
+  );
+
+  const form = createElement("form");
+
+  const qtyLabel = createElement("label", "", "সঠিক বর্তমান স্টক");
+  const qtyInput = document.createElement("input");
+  qtyInput.type = "number";
+  qtyInput.min = "0";
+  qtyInput.step = "any";
+  qtyInput.required = true;
+  qtyInput.value = current;
+  qtyLabel.appendChild(qtyInput);
+
+  const reasonLabel = createElement("label", "", "সংশোধনের কারণ");
+  const reasonInput = document.createElement("input");
+  reasonInput.required = true;
+  reasonInput.placeholder = "যেমন: স্টক গণনা / নষ্ট / হারানো";
+  reasonLabel.appendChild(reasonInput);
+
+  const note = createElement(
+    "div",
+    "cm-note",
+    "এখানে মোট প্রকৃত স্টক লিখবে। কম হলে পুরোনো ব্যাচ থেকে আগে কমবে। বেশি হলে সংশোধনী ব্যাচ তৈরি হবে।"
+  );
+
+  const actions = createElement("div", "cm-actions");
+  const saveButton = createElement("button", "", "সংশোধন সংরক্ষণ");
+  saveButton.type = "submit";
+
+  const cancelButton = createElement("button", "cancel", "বাতিল");
+  cancelButton.type = "button";
+  cancelButton.addEventListener("click", closeModal);
+
+  actions.append(saveButton, cancelButton);
+  form.append(qtyLabel, reasonLabel, note, actions);
+
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+
+    const newQty = Number(qtyInput.value);
+
+    if (!Number.isFinite(newQty) || newQty < 0) {
+      alert("সঠিক স্টক সংখ্যা লিখুন।");
+      return;
+    }
+
+    const products = getProducts();
+    const index = products.findIndex(
+      item => item.productId === product.productId
+    );
+
+    if (index === -1) {
+      alert("পণ্যটি পাওয়া যায়নি।");
+      closeModal();
+      return;
+    }
+
+    const item = products[index];
+
+    if (!Array.isArray(item.batches)) item.batches = [];
+    if (!Array.isArray(item.stockHistory)) item.stockHistory = [];
+
+    const oldQty = getStock(item);
+    const difference = newQty - oldQty;
+
+    if (difference === 0) {
+      alert("স্টকে কোনো পরিবর্তন নেই।");
+      return;
+    }
+
+    if (difference > 0) {
+      item.batches.push({
+        batchId: makeId(),
+        qty: difference,
+        cost: getAverageCost(item) ||
+          Number(item.purchasePrice || 0),
+        date: today(),
+        supplier: "স্টক সংশোধন",
+        adjustment: true,
+        createdAt: new Date().toISOString()
+      });
+    } else {
+      let remaining = Math.abs(difference);
+
+      // পুরোনো ব্যাচ থেকে আগে পরিমাণ কমানো হবে।
+      item.batches.sort((a, b) =>
+        String(a.date || "").localeCompare(String(b.date || ""))
+      );
+
+      for (const batch of item.batches) {
+        if (remaining <= 0) break;
+
+        const available = Math.max(0, Number(batch.qty) || 0);
+        const take = Math.min(available, remaining);
+
+        batch.qty = available - take;
+        remaining -= take;
+      }
+
+      item.batches = item.batches.filter(
+        batch => Number(batch.qty) > 0
+      );
+    }
+
+    item.stockHistory.push({
+      type: "adjust",
+      oldQty: oldQty,
+      newQty: newQty,
+      difference: difference,
+      date: today(),
+      note: reasonInput.value.trim()
+    });
+
+    if (saveProducts(products)) {
+      closeModal();
+      renderProducts();
+      alert("স্টক সংশোধন সফল হয়েছে!");
+    }
+  });
+
+  dialog.append(info, form, closeButton);
+}
+
+/* BATCH HISTORY */
+
+function showBatchHistory(product) {
+  const closeButton = openModal("মালের চালান / ব্যাচ ইতিহাস");
+
+  const batches = getBatches(product);
+
+  if (!batches.length) {
+    dialog.appendChild(createElement(
+      "div",
+      "cm-note",
+      "এখনো কোনো মাল যোগ করা হয়নি।"
+    ));
+  }
+
+  batches.forEach((batch, index) => {
+    const box = createElement("div", "cm-batch");
+
+    box.append(
+      createElement("strong", "", "ব্যাচ " + (index + 1)),
+      createElement("div", "", "তারিখ: " + (batch.date || "নেই")),
+      createElement("div", "", "পরিমাণ: " + batch.qty + " " + (product.unit || "")),
+      createElement("div", "", "প্রতি এককের ক্রয়মূল্য: " + money(batch.cost)),
+      createElement("div", "", "মোট ক্রয়মূল্য: " + money(
+        Number(batch.qty) * Number(batch.cost)
+      )),
+      createElement("div", "", "সরবরাহকারী: " + (batch.supplier || "দেওয়া হয়নি"))
+    );
+
+    dialog.appendChild(box);
+  });
+
+  const history = product.stockHistory || [];
+
+  if (history.length) {
+    dialog.appendChild(createElement("h3", "", "স্টক পরিবর্তনের রেকর্ড"));
+
+    history.slice().reverse().forEach(record => {
+      let description = "";
+
+      if (record.type === "add") {
+        description = "মাল যোগ: +" + record.qty;
+      } else {
+        description =
+          "স্টক সংশোধন: " + record.oldQty +
+          " → " + record.newQty;
+      }
+
+      const row = createElement(
+        "div",
+        "cm-detail-row",
+        (record.date || "") + " — " +
+        description + " — " + (record.note || "")
+      );
+
+      dialog.appendChild(row);
+    });
+  }
+
+  dialog.appendChild(closeButton);
+}
+
 /* PRODUCT DETAILS */
+
 function showDetails(product) {
   const closeButton = openModal("পণ্যের বিস্তারিত");
 
@@ -130,6 +522,25 @@ function showDetails(product) {
     image.alt = product.name || "পণ্যের ছবি";
     dialog.appendChild(image);
   }
+
+  const stock = getStock(product);
+
+  const stockBox = createElement("div", "cm-stock-box");
+  stockBox.append(
+    createElement("div", "", "বর্তমান মোট স্টক"),
+    createElement(
+      "div",
+      "cm-stock-number",
+      stock + " " + (product.unit || "একক")
+    ),
+    createElement(
+      "div",
+      "",
+      "গড় ক্রয়মূল্য: " + money(getAverageCost(product))
+    )
+  );
+
+  dialog.appendChild(stockBox);
 
   const details = [
     ["পণ্যের নাম", product.name],
@@ -142,29 +553,30 @@ function showDetails(product) {
     ["দোকানের সিরিয়াল", product.shopSerial],
     ["কোম্পানি কোড", product.companyCode],
     ["বারকোড", product.barcode],
-    ["ক্রয় মূল্য", product.purchasePrice],
+    ["নির্ধারিত ক্রয়মূল্য", product.purchasePrice],
     ["বিক্রয় মূল্য", product.salePrice],
     ["বিবরণ", product.description],
     ["নিবন্ধনের তারিখ", product.createdAt]
   ];
 
   details.forEach(([label, value]) => {
-    const row = createElement(
+    dialog.appendChild(createElement(
       "div",
       "cm-detail-row",
       label + ": " + (value || "দেওয়া হয়নি")
-    );
-    dialog.appendChild(row);
+    ));
   });
 
   dialog.appendChild(closeButton);
 }
 
 /* EDIT PRODUCT */
+
 function editProduct(product) {
   const closeButton = openModal("পণ্যের তথ্য সম্পাদনা");
 
   const form = createElement("form");
+
   const fields = [
     { key: "name", label: "পণ্যের নাম", required: true },
     { key: "category", label: "ক্যাটাগরি", required: true },
@@ -175,7 +587,7 @@ function editProduct(product) {
     { key: "shopSerial", label: "দোকানের সিরিয়াল" },
     { key: "companyCode", label: "কোম্পানি কোড" },
     { key: "barcode", label: "বারকোড" },
-    { key: "purchasePrice", label: "ক্রয় মূল্য", type: "number" },
+    { key: "purchasePrice", label: "নির্ধারিত ক্রয়মূল্য", type: "number" },
     { key: "salePrice", label: "বিক্রয় মূল্য", type: "number" }
   ];
 
@@ -183,8 +595,8 @@ function editProduct(product) {
 
   fields.forEach(field => {
     const label = createElement("label", "", field.label);
-
     const input = document.createElement("input");
+
     input.type = field.type || "text";
     input.value = product[field.key] ?? "";
     input.required = !!field.required;
@@ -205,6 +617,14 @@ function editProduct(product) {
   descriptionLabel.appendChild(description);
   form.appendChild(descriptionLabel);
 
+  const note = createElement(
+    "div",
+    "cm-note",
+    "এখানে পণ্যের সাধারণ তথ্য পরিবর্তন হবে। আগের ব্যাচের ক্রয়মূল্য ও পরিমাণ পরিবর্তন হবে না।"
+  );
+
+  form.appendChild(note);
+
   const actions = createElement("div", "cm-actions");
 
   const saveButton = createElement("button", "", "পরিবর্তন সংরক্ষণ");
@@ -222,14 +642,13 @@ function editProduct(product) {
 
     const products = getProducts();
 
-    const index = products.findIndex(item =>
-      item.productId === product.productId
+    const index = products.findIndex(
+      item => item.productId === product.productId
     );
 
     if (index === -1) {
       alert("পণ্যটি খুঁজে পাওয়া যায়নি।");
       closeModal();
-      renderProducts();
       return;
     }
 
@@ -239,23 +658,21 @@ function editProduct(product) {
 
     products[index].description = description.value.trim();
 
-    // Product ID, ছবি ও নিবন্ধনের তারিখ অপরিবর্তিত থাকবে।
-
     if (saveProducts(products)) {
       closeModal();
       renderProducts();
-      alert("পণ্যের তথ্য সফলভাবে আপডেট হয়েছে!");
+      alert("পণ্যের তথ্য আপডেট হয়েছে!");
     }
   });
 
-  dialog.appendChild(form);
-  dialog.appendChild(closeButton);
+  dialog.append(form, closeButton);
 }
 
 /* DELETE PRODUCT */
+
 function deleteProduct(product) {
   const confirmed = confirm(
-    "আপনি কি নিশ্চিত যে এই পণ্যটি মুছে ফেলতে চান?\n\n" +
+    "আপনি কি নিশ্চিত যে এই পণ্যটি এবং এর স্টক তথ্য মুছে ফেলতে চান?\n\n" +
     (product.name || "পণ্যের নাম নেই") +
     "\nID: " + (product.productId || "নেই")
   );
@@ -264,13 +681,12 @@ function deleteProduct(product) {
 
   const products = getProducts();
 
-  const index = products.findIndex(item =>
-    item.productId === product.productId
+  const index = products.findIndex(
+    item => item.productId === product.productId
   );
 
   if (index === -1) {
     alert("পণ্যটি খুঁজে পাওয়া যায়নি।");
-    renderProducts();
     return;
   }
 
@@ -282,7 +698,8 @@ function deleteProduct(product) {
   }
 }
 
-/* RENDER PRODUCTS */
+/* RENDER STORAGE */
+
 function renderProducts() {
   const products = getProducts();
   const keyword = searchProduct.value.trim().toLowerCase();
@@ -303,11 +720,9 @@ function renderProducts() {
   emptyMessage.hidden = filtered.length !== 0;
 
   if (products.length === 0) {
-    emptyMessage.textContent =
-      "এখনো কোনো পণ্য নিবন্ধন করা হয়নি।";
+    emptyMessage.textContent = "এখনো কোনো পণ্য নিবন্ধন করা হয়নি।";
   } else if (filtered.length === 0) {
-    emptyMessage.textContent =
-      "আপনার খোঁজা পণ্যটি পাওয়া যায়নি।";
+    emptyMessage.textContent = "আপনার খোঁজা পণ্যটি পাওয়া যায়নি।";
   }
 
   filtered.forEach(product => {
@@ -316,11 +731,8 @@ function renderProducts() {
     const image = createElement("img", "product-image");
     image.alt = product.name || "পণ্যের ছবি";
 
-    if (product.photo) {
-      image.src = product.photo;
-    } else {
-      image.alt = "ছবি দেওয়া হয়নি";
-    }
+    if (product.photo) image.src = product.photo;
+    else image.alt = "ছবি দেওয়া হয়নি";
 
     const info = createElement("div", "product-info");
 
@@ -333,44 +745,48 @@ function renderProducts() {
     );
 
     const category = createElement(
-      "p",
-      "",
-      "ক্যাটাগরি: " + (product.category || "নেই")
+      "p", "", "ক্যাটাগরি: " + (product.category || "নেই")
     );
 
     const unit = createElement(
+      "p", "", "একক: " + (product.unit || "নেই")
+    );
+
+    const stock = getStock(product);
+
+    const stockLabel = createElement(
+      "div",
+      "cm-stock-label",
+      "স্টক: " + stock + " " + (product.unit || "একক")
+    );
+
+    const price = createElement(
       "p",
       "",
-      "একক: " + (product.unit || "নেই")
+      "গড় ক্রয়মূল্য: " + money(getAverageCost(product))
     );
 
-    const actions = createElement("div", "product-actions");
+    const actions = createElement("div", "cm-actions-list");
 
-    const detailsButton = createElement(
-      "button", "cm-view-btn", "বিস্তারিত"
-    );
+    const buttons = [
+      ["বিস্তারিত", "cm-view-btn", () => showDetails(product)],
+      ["মাল যোগ", "cm-add-btn", () => addStock(product)],
+      ["ব্যাচ ইতিহাস", "cm-history-btn", () => showBatchHistory(product)],
+      ["স্টক সংশোধন", "cm-adjust-btn", () => adjustStock(product)],
+      ["সম্পাদনা", "cm-edit-btn", () => editProduct(product)],
+      ["মুছুন", "cm-delete-btn", () => deleteProduct(product)]
+    ];
 
-    const editButton = createElement(
-      "button", "cm-edit-btn", "সম্পাদনা"
-    );
+    buttons.forEach(([label, className, action]) => {
+      const button = createElement("button", className, label);
+      button.type = "button";
+      button.addEventListener("click", action);
+      actions.appendChild(button);
+    });
 
-    const deleteButton = createElement(
-      "button", "cm-delete-btn", "মুছুন"
-    );
-
-    detailsButton.type = "button";
-    editButton.type = "button";
-    deleteButton.type = "button";
-
-    detailsButton.addEventListener("click", () => showDetails(product));
-    editButton.addEventListener("click", () => editProduct(product));
-    deleteButton.addEventListener("click", () => deleteProduct(product));
-
-    actions.append(detailsButton, editButton, deleteButton);
-
-    info.append(name, id, category, unit, actions);
+    info.append(name, id, category, unit, stockLabel, price, actions);
     card.append(image, info);
-    productList.append(card);
+    productList.appendChild(card);
   });
 }
 
