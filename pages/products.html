@@ -1,1 +1,47 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>পণ্যের তালিকা - CASH MANAGER</title>
+  <link rel="stylesheet" href="../css/products.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="identify.html" class="back">←</a>
+  <div>
+    <h1>CASH MANAGER</h1>
+    <p>সংরক্ষিত পণ্যের তালিকা</p>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="heading">
+    <h2>আমার পণ্যসমূহ</h2>
+    <p>এই দোকানে নিবন্ধিত সব পণ্য</p>
+  </section>
+
+  <div class="summary">
+    মোট পণ্য: <strong id="totalProducts">0</strong>
+  </div>
+
+  <input
+    type="search"
+    id="searchProduct"
+    placeholder="পণ্যের নাম বা Product ID দিয়ে খুঁজুন"
+  >
+
+  <section id="productList"></section>
+
+  <p id="emptyMessage" hidden>
+    এখনো কোনো পণ্য নিবন্ধন করা হয়নি।
+  </p>
+
+</main>
+
+<script src="../js/products.js"></script>
+</body>
+</html>
