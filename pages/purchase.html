@@ -1,1 +1,90 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+  <title>ক্রয় - CASH MANAGER</title>
+  <link rel="stylesheet" href="../css/purchase.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a href="../index.html" class="back">←</a>
+  <div>
+    <h1>CASH MANAGER</h1>
+    <p>পণ্য ক্রয় ব্যবস্থাপনা</p>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="heading">
+    <h2>নতুন পণ্য ক্রয়</h2>
+    <p>ক্রয়ের তথ্য লিখে সংরক্ষণ করুন</p>
+  </section>
+
+  <form id="purchaseForm">
+
+    <label>পণ্য নির্বাচন</label>
+    <select id="productSelect" required>
+      <option value="">পণ্য নির্বাচন করুন</option>
+    </select>
+
+    <p id="productInfo" class="info"></p>
+
+    <label>পরিমাণ</label>
+    <input type="number" id="quantity"
+      min="0.001" step="any" placeholder="পণ্যের পরিমাণ" required>
+
+    <label>প্রতি এককের ক্রয়মূল্য</label>
+    <input type="number" id="purchasePrice"
+      min="0" step="0.01" placeholder="ক্রয়মূল্য" required>
+
+    <label>মোট ক্রয়মূল্য</label>
+    <div class="total" id="totalAmount">৳ ০.০০</div>
+
+    <label>সরবরাহকারী / কোম্পানির নাম</label>
+    <input type="text" id="supplier"
+      placeholder="সরবরাহকারীর নাম">
+
+    <label>ক্রয়ের তারিখ</label>
+    <input type="date" id="purchaseDate" required>
+
+    <label>টাকা পরিশোধের ধরন</label>
+    <select id="paymentType" required>
+      <option value="cash">নগদে ক্রয়</option>
+      <option value="due">বাকিতে ক্রয়</option>
+      <option value="partial">আংশিক পরিশোধ</option>
+    </select>
+
+    <div id="paidArea" hidden>
+      <label>পরিশোধিত টাকা</label>
+      <input type="number" id="paidAmount"
+        min="0" step="0.01" placeholder="পরিশোধিত টাকা">
+    </div>
+
+    <label>মন্তব্য</label>
+    <textarea id="note" placeholder="প্রয়োজনে লিখুন"></textarea>
+
+    <button type="submit" class="saveBtn">
+      ক্রয় সংরক্ষণ করুন
+    </button>
+
+  </form>
+
+  <section class="history">
+    <h2>আজকের ক্রয়ের তালিকা</h2>
+    <div class="summary">
+      মোট ক্রয়: <strong id="todayTotal">৳ ০.০০</strong>
+    </div>
+    <div id="purchaseHistory"></div>
+    <p id="emptyMessage" hidden>এখনো কোনো ক্রয় করা হয়নি।</p>
+  </section>
+
+</main>
+
+<script src="../js/purchase.js"></script>
+</body>
+</html>
