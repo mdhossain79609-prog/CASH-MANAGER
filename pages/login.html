@@ -1,1 +1,87 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#073477">
+  <title>CASH MANAGER — লগইন ও রেজিস্ট্রেশন</title>
+  <link rel="stylesheet" href="../css/login.css">
+</head>
+<body>
+  <main class="auth-shell">
+    <header class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 100 100" fill="none">
+          <path d="M13 27H25L34 66H76L87 37H30" stroke="#073b91" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42 40V59M49 40V59M56 40V59M63 40V59M70 40V57" stroke="#073b91" stroke-width="3.4"/>
+          <circle cx="43" cy="78" r="6" fill="#073b91"/><circle cx="73" cy="78" r="6" fill="#073b91"/>
+          <path d="M12 18H27M9 26H22" stroke="#f49b00" stroke-width="5" stroke-linecap="round"/>
+          <path d="M30 16C43 2 66 2 80 15" stroke="#f49b00" stroke-width="6" stroke-linecap="round"/>
+          <path d="M28 87C42 97 64 96 78 84" stroke="#f49b00" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">CASH <span>MANAGER</span></div>
+        <p>Smart Business Management</p>
+      </div>
+    </header>
 
+    <section class="auth-card">
+      <div class="welcome">
+        <span class="eyebrow">YOUR BUSINESS, ORGANIZED</span>
+        <h1 id="heading">আপনার অ্যাকাউন্টে প্রবেশ করুন</h1>
+        <p id="subheading">Shop ID অথবা মোবাইল নম্বর দিয়ে লগইন করুন।</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="অ্যাকাউন্ট">
+        <button class="tab active" id="loginTab" type="button" role="tab" aria-selected="true">লগইন</button>
+        <button class="tab" id="registerTab" type="button" role="tab" aria-selected="false">নতুন দোকান নিবন্ধন</button>
+      </div>
+
+      <form id="loginForm" class="form-panel">
+        <label for="loginIdentity">Shop ID / মোবাইল নম্বর</label>
+        <input id="loginIdentity" name="identity" autocomplete="username" placeholder="Shop ID অথবা মোবাইল নম্বর" required>
+        <label for="loginPassword">পাসওয়ার্ড</label>
+        <input id="loginPassword" name="password" type="password" autocomplete="current-password" placeholder="আপনার পাসওয়ার্ড" required>
+        <button class="primary-btn" type="submit">লগইন করুন <span>→</span></button>
+        <button class="text-btn" id="forgotBtn" type="button">পাসওয়ার্ড ভুলে গেছেন?</button>
+      </form>
+
+      <form id="registerForm" class="form-panel" hidden>
+        <div class="form-note">নতুন দোকানের অ্যাকাউন্ট তৈরি করতে তথ্যগুলো পূরণ করুন।</div>
+        <label for="shopName">দোকানের নাম</label>
+        <input id="shopName" name="shopName" autocomplete="organization" placeholder="যেমন: রহমান স্টোর" required>
+        <label for="ownerName">মালিকের নাম</label>
+        <input id="ownerName" name="ownerName" autocomplete="name" placeholder="আপনার নাম" required>
+        <label for="mobile">মোবাইল নম্বর</label>
+        <input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="মোবাইল নম্বর" required>
+        <label for="shopType">দোকানের ধরন</label>
+        <select id="shopType" name="shopType" required>
+          <option value="">দোকানের ধরন নির্বাচন করুন</option>
+          <option>মুদি দোকান</option><option>ফার্মেসি</option><option>কাপড়ের দোকান</option>
+          <option>মোবাইল ও ইলেকট্রনিক্স</option><option>হার্ডওয়্যার</option>
+          <option>রেস্টুরেন্ট</option><option>কসমেটিকস</option><option>অন্যান্য</option>
+        </select>
+        <label for="registerPassword">পাসওয়ার্ড তৈরি করুন</label>
+        <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="কমপক্ষে ৮ অক্ষর" required>
+        <label for="confirmPassword">পাসওয়ার্ড নিশ্চিত করুন</label>
+        <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="পাসওয়ার্ড আবার লিখুন" required>
+        <label class="check-row"><input id="agree" type="checkbox" required> <span>আমি তথ্যগুলো সঠিক দিয়েছি এবং শর্তাবলি পড়তে সম্মত।</span></label>
+        <button class="primary-btn" type="submit">দোকান নিবন্ধন করুন <span>→</span></button>
+        <p class="id-note">নিবন্ধন যাচাই সম্পন্ন হলে সার্ভার থেকে ইউনিক Shop ID বরাদ্দ হবে।</p>
+      </form>
+
+      <div class="language-row">
+        <span>ভাষা / Language</span>
+        <select id="language" aria-label="ভাষা নির্বাচন">
+          <option value="bn">বাংলা</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+    </section>
+    <footer>© 2026 CASH MANAGER · Smart Business Management</footer>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="../js/login.js"></script>
+</body>
+</html>
