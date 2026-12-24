@@ -1,1 +1,224 @@
 
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f3f7fc;
+  color: #172b45;
+  font-family: Arial, "Noto Sans Bengali", sans-serif;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 16px;
+  background: #087bd5;
+  color: white;
+}
+
+.back {
+  color: white;
+  text-decoration: none;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.topbar h1 {
+  font-size: 17px;
+  margin: 0;
+}
+
+.topbar p {
+  font-size: 12px;
+  margin: 4px 0 0;
+  opacity: .9;
+}
+
+.container {
+  max-width: 650px;
+  margin: auto;
+  padding: 18px 13px 30px;
+}
+
+.intro {
+  margin-bottom: 17px;
+}
+
+.intro h2 {
+  font-size: 21px;
+  margin: 0 0 6px;
+}
+
+.intro p {
+  color: #6a7b90;
+  font-size: 13px;
+  margin: 0;
+}
+
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.tool-card {
+  min-height: 124px;
+  border: 1px solid #e0e9f3;
+  border-radius: 13px;
+  background: white;
+  padding: 13px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  text-align: center;
+  color: #19334f;
+  cursor: pointer;
+  box-shadow: 0 2px 7px #19334f0b;
+}
+
+.tool-card:active {
+  transform: scale(.97);
+}
+
+.tool-card.primary {
+  border-color: #b9dcfa;
+  background: #edf6ff;
+}
+
+.tool-icon {
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  color: #087bd5;
+}
+
+.tool-icon svg {
+  width: 31px;
+  height: 31px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tool-card strong {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tool-card small {
+  font-size: 10px;
+  color: #718197;
+}
+
+.message {
+  margin-top: 17px;
+  padding: 13px;
+  border-radius: 10px;
+  background: #e7f3ff;
+  color: #18578a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #071b30d9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.modal[hidden] {
+  display: none;
+}
+
+.modal-box {
+  width: 100%;
+  max-width: 440px;
+  background: white;
+  border-radius: 16px;
+  padding: 15px;
+}
+
+.modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.modal-heading h2 {
+  font-size: 17px;
+}
+
+.close-btn {
+  border: 0;
+  background: #edf2f7;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+}
+
+#cameraVideo,
+#capturedImage {
+  display: block;
+  width: 100%;
+  max-height: 55vh;
+  object-fit: contain;
+  background: #101820;
+  border-radius: 10px;
+}
+
+.camera-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.action-btn {
+  flex: 1;
+  border: 0;
+  border-radius: 9px;
+  padding: 12px 9px;
+  background: #087bd5;
+  color: white;
+  font-weight: bold;
+}
+
+.action-btn.secondary {
+  background: #e9eff5;
+  color: #29445e;
+}
+
+#cameraMessage {
+  color: #64758a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 370px) {
+  .tools-grid {
+    gap: 8px;
+  }
+
+  .tool-card {
+    min-height: 116px;
+  }
+
+  .tool-card strong {
+    font-size: 12px;
+  }
+}
