@@ -9,125 +9,143 @@
 </head>
 <body>
 
-  <header class="topbar">
-    <a class="back" href="../index.html">←</a>
-    <div>
-      <h1>CASH MANAGER</h1>
-      <p>পণ্য শনাক্তকরণ</p>
-    </div>
-  </header>
-
-  <main class="container">
-    <section class="intro">
-      <h2>পণ্য শনাক্ত করুন</h2>
-      <p>আপনার পণ্য শনাক্ত করার পদ্ধতি নির্বাচন করুন।</p>
-    </section>
-
-    <section class="tools-grid">
-
-      <button class="tool-card primary" data-action="camera">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>
-        </span>
-        <strong>ক্যামেরা দিয়ে শনাক্ত</strong>
-        <small>ছবি তুলে পণ্য খুঁজুন</small>
-      </button>
-
-      <button class="tool-card primary" data-action="barcode">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M3 5v14M6 5v14M9 5v14M13 5v14M15 5v14M19 5v14M21 5v14"/></svg>
-        </span>
-        <strong>বারকোড স্ক্যান</strong>
-        <small>বারকোড দিয়ে খুঁজুন</small>
-      </button>
-
-      <button class="tool-card primary" data-action="qr">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM19 14h2v2h-2zM19 19h2v2h-2zM14 19h2v2h-2z"/></svg>
-        </span>
-        <strong>QR কোড স্ক্যান</strong>
-        <small>QR কোড দিয়ে খুঁজুন</small>
-      </button>
-
-      <button class="tool-card primary" data-action="search">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
-        </span>
-        <strong>নাম দিয়ে খুঁজুন</strong>
-        <small>বাংলা বা ইংরেজি নাম</small>
-      </button>
-
-      <button class="tool-card" data-action="product-id">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg>
-        </span>
-        <strong>Product ID দিয়ে খুঁজুন</strong>
-        <small>পণ্যের নিজস্ব আইডি</small>
-      </button>
-
-      <button class="tool-card" data-action="list">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.01M3 12h.01M3 19h.01"/></svg>
-        </span>
-        <strong>পণ্য তালিকা</strong>
-        <small>নিবন্ধিত পণ্য দেখুন</small>
-      </button>
-
-      <button class="tool-card" data-action="register">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/><rect x="3" y="3" width="18" height="18" rx="4"/></svg>
-        </span>
-        <strong>নতুন পণ্য নিবন্ধন</strong>
-        <small>নতুন পণ্য যোগ করুন</small>
-      </button>
-
-      <button class="tool-card" data-action="details">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg>
-        </span>
-        <strong>পণ্যের বিস্তারিত</strong>
-        <small>পণ্যের তথ্য দেখুন</small>
-      </button>
-
-      <button class="tool-card" data-action="confirm">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
-        </span>
-        <strong>শনাক্তকরণ নিশ্চিত করুন</strong>
-        <small>মিল পাওয়া পণ্য যাচাই</small>
-      </button>
-
-      <button class="tool-card" data-action="history">
-        <span class="tool-icon">
-          <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>
-        </span>
-        <strong>শনাক্তকরণ ইতিহাস</strong>
-        <small>আগের শনাক্তকরণ দেখুন</small>
-      </button>
-
-    </section>
-
-    <div id="message" class="message" hidden></div>
-  </main>
-
-  <div id="cameraPanel" class="modal" hidden>
-    <div class="modal-box">
-      <div class="modal-heading">
-        <h2>ক্যামেরা দিয়ে পণ্য শনাক্ত</h2>
-        <button id="closeCamera" class="close-btn">✕</button>
-      </div>
-      <video id="cameraVideo" autoplay playsinline></video>
-      <img id="capturedImage" alt="তোলা পণ্যের ছবি" hidden>
-      <div class="camera-actions">
-        <button id="captureBtn" class="action-btn">ছবি তুলুন</button>
-        <button id="retakeBtn" class="action-btn secondary" hidden>আবার তুলুন</button>
-        <button id="stopCamera" class="action-btn secondary">ক্যামেরা বন্ধ</button>
-      </div>
-      <p id="cameraMessage">ক্যামেরা চালু করতে অনুমতি দিন।</p>
-    </div>
+<header class="topbar">
+  <a class="back" href="../index.html">←</a>
+  <div>
+    <h1>CASH MANAGER</h1>
+    <p>পণ্য শনাক্তকরণ</p>
   </div>
+</header>
 
-  <script src="../js/camera.js"></script>
-  <script src="../js/identify.js"></script>
+<main class="container">
+
+  <section class="intro">
+    <h2>পণ্য শনাক্ত করুন</h2>
+    <p>আপনার পণ্য শনাক্ত করার পদ্ধতি নির্বাচন করুন।</p>
+  </section>
+
+  <section class="tools-grid">
+    <button data-action="camera">📷 ছবি তুলে শনাক্ত</button>
+    <button data-action="barcode">▥ বারকোড স্ক্যান</button>
+    <button data-action="qr">▦ QR কোড স্ক্যান</button>
+    <button data-action="search">🔍 পণ্যের নাম দিয়ে খুঁজুন</button>
+    <button data-action="product-id">🆔 Product ID</button>
+    <button data-action="list">📦 পণ্যের তালিকা</button>
+    <button data-action="register">➕ নতুন পণ্য নিবন্ধন</button>
+    <button data-action="details">📋 পণ্যের বিস্তারিত</button>
+    <button data-action="confirm">✓ পণ্য নিশ্চিত করুন</button>
+    <button data-action="history">🕘 শনাক্তকরণ ইতিহাস</button>
+  </section>
+
+  <div id="message" class="message" hidden></div>
+
+</main>
+
+<div id="cameraPanel" class="modal" hidden>
+  <div class="modal-box">
+
+    <div class="modal-heading">
+      <h2>পণ্যের ছবি তুলুন</h2>
+      <button id="closeCamera" class="close-btn">✕</button>
+    </div>
+
+    <video id="cameraVideo" autoplay playsinline></video>
+
+    <img id="capturedImage" alt="তোলা পণ্যের ছবি" hidden>
+
+    <div class="camera-actions">
+      <button id="captureBtn" class="action-btn">ছবি তুলুন</button>
+      <button id="retakeBtn" class="action-btn secondary" hidden>আবার তুলুন</button>
+      <button id="stopCamera" class="action-btn secondary">ক্যামেরা বন্ধ</button>
+    </div>
+
+    <p id="cameraMessage">ক্যামেরা চালু করতে অনুমতি দিন।</p>
+
+    <!-- পণ্যের তথ্য লেখার ফর্ম -->
+    <section id="productFormPanel" hidden>
+      <h2>পণ্যের তথ্য লিখুন</h2>
+      <p>নিচের তথ্যগুলো দোকানদার নিজে পূরণ করবেন।</p>
+
+      <form id="productForm">
+
+        <label>পণ্যের নাম *</label>
+        <input id="productName" type="text"
+          placeholder="পণ্যের নাম লিখুন" required>
+
+        <label>পণ্যের ক্যাটাগরি *</label>
+        <select id="productCategory" required>
+          <option value="">ক্যাটাগরি নির্বাচন করুন</option>
+          <option>মুদি</option>
+          <option>ওষুধ</option>
+          <option>পোশাক</option>
+          <option>ইলেকট্রনিক্স</option>
+          <option>কসমেটিকস</option>
+          <option>স্টেশনারি</option>
+          <option>অন্যান্য</option>
+        </select>
+
+        <label>পণ্যের একক *</label>
+        <select id="productUnit" required>
+          <option value="">একক নির্বাচন করুন</option>
+          <option>পিস</option>
+          <option>প্যাকেট</option>
+          <option>বক্স</option>
+          <option>কেজি</option>
+          <option>গ্রাম</option>
+          <option>লিটার</option>
+          <option>মিলিলিটার</option>
+          <option>ডজন</option>
+          <option>অন্যান্য</option>
+        </select>
+
+        <label>কোম্পানির নাম</label>
+        <input id="companyName" type="text"
+          placeholder="কোম্পানির নাম">
+
+        <label>ব্র্যান্ডের নাম</label>
+        <input id="brandName" type="text"
+          placeholder="ব্র্যান্ডের নাম">
+
+        <label>ওজন / প্যাকেটের পরিমাণ</label>
+        <input id="productWeight" type="text"
+          placeholder="যেমন: ১ কেজি / ৫০০ গ্রাম">
+
+        <label>দোকানের নিজস্ব সিরিয়াল নম্বর</label>
+        <input id="shopSerial" type="text"
+          placeholder="ঐচ্ছিক">
+
+        <label>কোম্পানির পণ্য কোড</label>
+        <input id="companyCode" type="text"
+          placeholder="ঐচ্ছিক">
+
+        <label>বারকোড নম্বর</label>
+        <input id="barcodeNumber" type="text"
+          placeholder="ঐচ্ছিক">
+
+        <label>ক্রয় মূল্য</label>
+        <input id="purchasePrice" type="number"
+          min="0" step="0.01" placeholder="টাকা">
+
+        <label>বিক্রয় মূল্য</label>
+        <input id="salePrice" type="number"
+          min="0" step="0.01" placeholder="টাকা">
+
+        <label>পণ্যের বিবরণ</label>
+        <textarea id="productDescription"
+          placeholder="পণ্যের অতিরিক্ত তথ্য লিখুন"></textarea>
+
+        <button type="submit" class="action-btn">
+          পণ্য সংরক্ষণ করুন
+        </button>
+
+      </form>
+    </section>
+
+  </div>
+</div>
+
+<script src="../js/camera.js"></script>
+<script src="../js/identify.js"></script>
+
 </body>
 </html>
