@@ -181,14 +181,27 @@ function toast(t){
  window.tt=setTimeout(()=>e.classList.remove('show'),2200);
 }
 function openSection(n){
+
  if(n==='পণ্য শনাক্তকরণ'){
   window.location.href='pages/identify.html';
   return;
  }
+
+ if(n==='ক্রয়'){
+  window.location.href='pages/purchase.html';
+  return;
+ }
+
+ if(n==='বিক্রয়'){
+  window.location.href='pages/sales.html';
+  return;
+ }
+
  if(n==='স্টোরেজ'){
   window.location.href='pages/products.html';
   return;
  }
+
  toast(n+' বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।');
 }
 function navTo(b,n){
