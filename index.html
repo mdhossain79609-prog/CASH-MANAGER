@@ -102,7 +102,10 @@ main{padding:19px 15px}.heading{display:flex;justify-content:space-between;align
 function toast(t){let e=document.getElementById('toast');e.textContent=t;e.classList.add('show');clearTimeout(window.tt);window.tt=setTimeout(()=>e.classList.remove('show'),2200)}
 function openSection(n){
 
-  if(n === 'পণ্য শনাক্তকরণ'){
+  if(
+    n === 'পণ্য শনাক্তকরণ' ||
+    n === 'অন্যান্য শনাক্তকরণ'
+  ){
     window.location.href = 'pages/identify.html';
     return;
   }
