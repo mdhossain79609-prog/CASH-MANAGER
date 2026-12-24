@@ -1,1 +1,149 @@
 
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f2f6fc;
+  color: #172b4d;
+}
+
+.topbar {
+  background: #073477;
+  color: white;
+  padding: 15px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.topbar p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.back {
+  color: white;
+  text-decoration: none;
+  font-size: 27px;
+}
+
+.container {
+  max-width: 650px;
+  margin: auto;
+  padding: 16px;
+}
+
+.heading h2 {
+  margin-bottom: 5px;
+}
+
+.heading p {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.summary {
+  background: white;
+  border: 1px solid #dbe5f2;
+  border-radius: 10px;
+  padding: 15px;
+  margin: 16px 0;
+  font-size: 15px;
+}
+
+.summary strong {
+  color: #087b45;
+  font-size: 21px;
+  margin-left: 8px;
+}
+
+#searchProduct {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-size: 15px;
+  margin-bottom: 16px;
+  background: white;
+}
+
+.product-card {
+  background: white;
+  border: 1px solid #dbe5f2;
+  border-radius: 12px;
+  padding: 13px;
+  margin-bottom: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.product-image {
+  width: 85px;
+  height: 85px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 9px;
+  background: #e8eef6;
+}
+
+.product-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.product-info h3 {
+  margin: 2px 0 7px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.product-info p {
+  margin: 5px 0;
+  font-size: 12px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
+.product-id {
+  color: #087b45 !important;
+  font-weight: 600;
+}
+
+.details-btn {
+  margin-top: 8px;
+  border: 0;
+  background: #073477;
+  color: white;
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+#emptyMessage {
+  text-align: center;
+  background: white;
+  padding: 25px 15px;
+  border-radius: 10px;
+  color: #64748b;
+  margin-top: 20px;
+}
+
+@media (max-width: 360px) {
+  .product-image {
+    width: 70px;
+    height: 70px;
+  }
+}
