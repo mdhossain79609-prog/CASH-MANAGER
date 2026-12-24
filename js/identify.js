@@ -161,7 +161,6 @@ document.getElementById("retakeBtn")
 
 window.addEventListener("pagehide", () => {
   if (window.CMCamera) {
-    window.CMCamera.stop();
   }
 
   if (capturedPhotoUrl) {
