@@ -1,5 +1,5 @@
 
-/* CASH MANAGER - Camera Connection */
+/* CASH MANAGER - Stable Camera Connection */
 
 window.CMCamera = {
   stream: null,
@@ -7,71 +7,125 @@ window.CMCamera = {
   async start(videoElement, facingMode = "environment") {
     this.stop();
 
+    if (!videoElement) {
+      throw new Error("ভিডিও এলিমেন্ট পাওয়া যায়নি");
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("ক্যামেরা সুবিধা পাওয়া যাচ্ছে না");
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: { ideal: facingMode }
-      },
-      audio: false
-    });
+    let stream = null;
 
-    this.stream = stream;
-    videoElement.srcObject = stream;
-    videoElement.setAttribute("playsinline", "");
-    videoElement.muted = true;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
 
-    await new Promise((resolve, reject) => {
-      if (videoElement.readyState >= 2 && videoElement.videoWidth) {
-        resolve();
-        return;
+      this.stream = stream;
+
+      videoElement.setAttribute("playsinline", "");
+      videoElement.muted = true;
+      videoElement.srcObject = stream;
+
+      await Promise.race([
+        new Promise((resolve, reject) => {
+          if (videoElement.readyState >= 2 &&
+              videoElement.videoWidth > 0) {
+            resolve();
+            return;
+          }
+
+          videoElement.addEventListener(
+            "loadeddata", resolve, { once: true }
+          );
+
+          videoElement.addEventListener(
+            "error",
+            () => reject(new Error("ভিডিও চালু হয়নি")),
+            { once: true }
+          );
+        }),
+
+        new Promise((_, reject) => {
+          setTimeout(() => {
+            reject(new Error("ক্যামেরা চালু হতে সময় লাগছে"));
+          }, 10000);
+        })
+      ]);
+
+      await videoElement.play();
+
+      return true;
+
+    } catch (error) {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
       }
 
-      videoElement.onloadeddata = resolve;
-      videoElement.onerror = () =>
-        reject(new Error("ভিডিও চালু হয়নি"));
-    });
+      this.stream = null;
+      videoElement.srcObject = null;
 
-    await videoElement.play();
-
-    return true;
+      throw error;
+    }
   },
 
   async capture(videoElement) {
     const stream = videoElement.srcObject;
 
     if (!stream || !stream.active) {
-      throw new Error("ভিডিও স্ট্রিম সক্রিয় নেই");
+      throw new Error("ক্যামেরা চালু নেই");
     }
 
-    if (!videoElement.videoWidth || !videoElement.videoHeight) {
-      throw new Error("ক্যামেরার ছবি এখনো প্রস্তুত নয়");
+    if (!videoElement.videoWidth ||
+        !videoElement.videoHeight) {
+      throw new Error("ক্যামেরার ছবি প্রস্তুত হয়নি");
     }
 
     const canvas = document.createElement("canvas");
+
     canvas.width = videoElement.videoWidth;
     canvas.height = videoElement.videoHeight;
 
     const context = canvas.getContext("2d");
-    if (!context) throw new Error("Canvas চালু হয়নি");
 
-    context.drawImage(videoElement, 0, 0);
+    if (!context) {
+      throw new Error("Canvas চালু হয়নি");
+    }
+
+    context.drawImage(
+      videoElement,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
 
     return await new Promise((resolve, reject) => {
       canvas.toBlob(blob => {
-        if (blob) resolve(blob);
-        else reject(new Error("ছবি তৈরি করা যায়নি"));
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error("ছবি তৈরি করা যায়নি"));
+        }
       }, "image/jpeg", 0.90);
     });
   },
 
   stop() {
     if (this.stream) {
-      this.stream.getTracks().forEach(track => track.stop());
+      this.stream.getTracks().forEach(track => {
+        track.stop();
+      });
     }
 
     this.stream = null;
   }
 };
+
+console.log("CM Camera Loaded");
