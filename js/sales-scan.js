@@ -129,6 +129,7 @@ function getImageFeature(source) {
   return features;
 }
 
+
 function compareFeatures(a, b) {
   if (!a || !b || a.length !== b.length) {
     return 0;
@@ -140,8 +141,10 @@ function compareFeatures(a, b) {
     similarity += Math.min(a[i], b[i]);
   }
 
-  return similarity / a.length;
+  // ১২টি রঙের হিস্টোগ্রামের মোট মিল
+  return Math.min(1, similarity / 12);
 }
+
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
