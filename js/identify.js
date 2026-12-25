@@ -111,6 +111,75 @@ async function preparePhoto(blob) {
   });
 }
 
+/* Convert image to transparent PNG */
+
+async function prepareTransparentPNG(blob) {
+
+  const bitmap = await createImageBitmap(blob);
+
+  const maxSize = 900;
+
+  const scale = Math.min(
+    1,
+    maxSize / Math.max(bitmap.width, bitmap.height)
+  );
+
+  const canvas = document.createElement("canvas");
+
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+
+  const context = canvas.getContext("2d");
+
+  if (!context) {
+    bitmap.close();
+    throw new Error("Canvas চালু হয়নি");
+  }
+
+  context.clearRect(
+    0, 0, canvas.width, canvas.height
+  );
+
+  context.drawImage(
+    bitmap,
+    0, 0,
+    canvas.width,
+    canvas.height
+  );
+
+  bitmap.close();
+
+  return await new Promise((resolve, reject) => {
+
+    canvas.toBlob(blob => {
+
+      if (blob) {
+        resolve(blob);
+      } else {
+        reject(new Error("PNG তৈরি হয়নি"));
+      }
+
+    }, "image/png");
+  });
+}
+
+/* Convert Blob to Data URL */
+
+function blobToDataURL(blob) {
+
+  return new Promise((resolve, reject) => {
+
+    const reader = new FileReader();
+
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(
+      new Error("PNG সংরক্ষণ করা যায়নি")
+    );
+
+    reader.readAsDataURL(blob);
+  });
+}
+
 /* Capture photo */
 document.getElementById("captureBtn")
   .addEventListener("click", async () => {
