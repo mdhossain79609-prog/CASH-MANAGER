@@ -634,11 +634,7 @@ async function startScanningAgain() {
 
 function stopScanner() {
   stopScanningTimer();
-candidateProductId = null;
-candidateCount = 0;
-scanBusy = false;
-currentProduct = null;
-confirmBtn.disabled = true;
+
   if (cameraStream) {
     cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
@@ -650,6 +646,12 @@ confirmBtn.disabled = true;
     wakeLock.release().catch(() => {});
     wakeLock = null;
   }
+
+  candidateProductId = null;
+  candidateCount = 0;
+  scanBusy = false;
+  currentProduct = null;
+  confirmBtn.disabled = true;
 
   statusText.textContent = "বন্ধ";
   cameraMessage.textContent = "ক্যামেরা বন্ধ";
