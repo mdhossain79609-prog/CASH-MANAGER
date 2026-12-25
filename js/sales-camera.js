@@ -24,7 +24,10 @@ window.CMSalesCamera = {
     try {
       this.message("ক্যামেরা চালু হচ্ছে...");
 
-      await window.CMCamera.start(video, "user");
+    const cameraMode =
+  document.getElementById("salesCameraMode")?.value || "environment";
+
+await window.CMCamera.start(video, cameraMode);
 
       this.stream = video.srcObject;
       this.running = true;
