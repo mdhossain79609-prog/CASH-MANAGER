@@ -1,1 +1,116 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+  <title>Image Product Scanner - CASH MANAGER</title>
+
+  <link rel="stylesheet" href="../css/sales-scan.css">
+</head>
+
+<body>
+
+<header class="topbar">
+  <a href="sales.html" class="back">←</a>
+  <div>
+    <h1>CASH MANAGER</h1>
+    <p>Image Product Scanner</p>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- CAMERA SCANNER -->
+  <section class="scanner-section">
+
+    <div class="scanner-heading">
+      <h2>পণ্য স্ক্যান করুন</h2>
+      <span id="scannerStatus">বন্ধ</span>
+    </div>
+
+    <div class="camera-box">
+      <video id="cameraVideo" autoplay muted playsinline></video>
+      <div class="scan-frame"></div>
+      <p id="cameraMessage">ক্যামেরা চালু করুন</p>
+    </div>
+
+    <div class="camera-buttons">
+      <button id="startScanner">স্ক্যানার চালু</button>
+      <button id="stopScanner" disabled>বন্ধ করুন</button>
+    </div>
+
+  </section>
+
+  <!-- MATCHED PRODUCT -->
+  <section class="product-section">
+    <h2>শনাক্ত হওয়া পণ্য</h2>
+
+    <div id="matchedProduct" class="matched-product">
+      এখনো কোনো পণ্য শনাক্ত হয়নি।
+    </div>
+
+    <button id="confirmProduct" disabled>
+      পণ্য নিশ্চিত করে যোগ করুন
+    </button>
+  </section>
+
+  <!-- SALES CALCULATION -->
+  <section class="calculation-section">
+
+    <h2>বিক্রয়ের হিসাব</h2>
+
+    <div class="input-grid">
+
+      <label>
+        পরিমাণ
+        <input type="number" id="saleQuantity" min="1" value="1">
+      </label>
+
+      <label>
+        দর
+        <input type="number" id="saleRate" min="0" step="0.01">
+      </label>
+
+    </div>
+
+    <div class="total-box">
+      মোট টাকা
+      <strong id="totalAmount">৳ ০.০০</strong>
+    </div>
+
+    <div class="input-grid">
+
+      <label>
+        নগদ
+        <input type="number" id="cashAmount" min="0" value="0">
+      </label>
+
+      <label>
+        বাকি
+        <input type="number" id="dueAmount" readonly value="0">
+      </label>
+
+    </div>
+
+    <label class="ledger-label">
+      টালি খাতা নং
+      <input type="text" id="ledgerNumber" placeholder="খাতা নম্বর লিখুন">
+    </label>
+
+    <button id="saveSale" disabled>বিক্রয় সংরক্ষণ</button>
+
+  </section>
+
+  <p class="notice">
+    পণ্যের ছবি স্টোরেজে নিবন্ধিত ছবির সঙ্গে মিলিয়ে শনাক্ত করা হবে।
+    শনাক্তকরণ নিশ্চিত না হলে পণ্য বিক্রয়ের তালিকায় যোগ হবে না।
+  </p>
+
+</main>
+
+<script src="../js/sales-scan.js"></script>
+
+</body>
+</html>
