@@ -52,10 +52,10 @@ await window.CMCamera.start(video, cameraMode);
       }, 1800);
 
     } catch (error) {
-      console.error(error);
-      this.message("সমস্যা: " + error.message);
-      this.stop();
-    }
+  console.error(error);
+  this.stop();
+  this.message("সমস্যা: " + error.message);
+}
   },
 
   async scan() {
