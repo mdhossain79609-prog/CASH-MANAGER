@@ -396,7 +396,8 @@ function confirmProductToCart() {
 
   currentProduct = null;
   confirmBtn.disabled = true;
-
+  candidateProductId = null;
+  candidateCount = 0;
   matchedBox.textContent =
     "পণ্য বিক্রয়ের তালিকায় যোগ হয়েছে।";
 
@@ -626,14 +627,18 @@ async function startScanningAgain() {
 
   scanTimer = setInterval(() => {
     scanProduct(products);
-  }, 1500);
+  }, 700);
 }
 
 /* STOP CAMERA */
 
 function stopScanner() {
   stopScanningTimer();
-
+candidateProductId = null;
+candidateCount = 0;
+scanBusy = false;
+currentProduct = null;
+confirmBtn.disabled = true;
   if (cameraStream) {
     cameraStream.getTracks().forEach(track => track.stop());
     cameraStream = null;
