@@ -268,7 +268,14 @@ function scanProduct(preparedProducts) {
 
     const best = results[0];
     const second = results[1];
-
+if (best) {
+  cameraMessage.textContent =
+    "সবচেয়ে কাছের পণ্য: " +
+    best.product.name +
+    " | মিল: " +
+    (best.score * 100).toFixed(1) +
+    "%";
+}
     if (
       best &&
       best.score >= 0.58 &&
