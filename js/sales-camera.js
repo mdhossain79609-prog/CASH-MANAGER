@@ -8,12 +8,13 @@ window.CMSalesCamera = {
   timer: null,
   lastMatch: null,
   modelReady: false,
+  lastProductId: null,
+  lastScore: 0,
 
   async start() {
     if (this.running) return;
 
     const video = document.getElementById("salesCameraVideo");
-    const status = document.getElementById("salesCameraStatus");
 
     if (!video || !window.CMCamera) {
       this.message("ক্যামেরা মডিউল পাওয়া যায়নি");
@@ -28,11 +29,10 @@ window.CMSalesCamera = {
       this.stream = video.srcObject;
       this.running = true;
 
-      this.message("ক্যামেরা চালু। AI প্রস্তুত হচ্ছে...");
+      this.message("AI প্রস্তুত হচ্ছে...");
 
       if (!window.CMImageAI) {
-        this.message("AI ইঞ্জিন পাওয়া যায়নি");
-        return;
+        throw new Error("AI ইঞ্জিন পাওয়া যায়নি");
       }
 
       this.modelReady = await window.CMImageAI.load();
@@ -50,7 +50,7 @@ window.CMSalesCamera = {
 
     } catch (error) {
       console.error(error);
-      this.message("ক্যামেরা চালু হয়নি: " + error.message);
+      this.message("সমস্যা: " + error.message);
       this.stop();
     }
   },
@@ -79,13 +79,11 @@ window.CMSalesCamera = {
       for (const product of products) {
         if (!product.photo) continue;
 
-        const reference = product.aiEmbedding;
-
-        if (!Array.isArray(reference)) continue;
+        if (!Array.isArray(product.aiEmbedding)) continue;
 
         const score = window.CMImageAI.similarity(
           embedding,
-          reference
+          product.aiEmbedding
         );
 
         if (score > bestScore) {
@@ -95,34 +93,26 @@ window.CMSalesCamera = {
       }
 
       /*
-       * This is a similarity candidate, not a verified identity.
-       * A user must confirm before adding it to the invoice.
+       * Similarity is only a candidate.
+       * It is not guaranteed product identification.
        */
       if (best && bestScore >= 0.80) {
         this.showCandidate(best, bestScore);
       } else {
         this.hideCandidate();
-        this.message("মিল পাওয়া যায়নি। পণ্যটি আবার দেখান।");
+        this.message("সম্ভাব্য মিল পাওয়া যায়নি। আবার চেষ্টা করুন।");
       }
 
     } catch (error) {
       console.error("Scan error:", error);
       this.message("শনাক্তকরণে সমস্যা হয়েছে");
+
     } finally {
       this.scanning = false;
     }
   },
 
   showCandidate(product, score) {
-    if (
-      this.lastMatch &&
-      String(this.lastMatch.productId) === String(product.productId)
-    ) {
-      return;
-    }
-
-    this.lastMatch = product;
-
     const panel = document.getElementById("salesRecognitionPanel");
     const image = document.getElementById("salesDetectedImage");
     const name = document.getElementById("salesDetectedName");
@@ -131,17 +121,33 @@ window.CMSalesCamera = {
 
     if (!panel) return;
 
+    this.lastMatch = product;
+    this.lastProductId = String(product.productId);
+    this.lastScore = score;
+
     panel.hidden = false;
 
-    image.src = product.photo || "";
-    name.textContent = product.name || "নাম নেই";
-    price.textContent = "৳ " + (Number(product.salePrice) || 0);
-    stock.textContent = this.getStock(product);
+    if (image) image.src = product.photo || "";
+
+    if (name) {
+      name.textContent = product.name || "নাম নেই";
+    }
+
+    if (price) {
+      price.textContent =
+        "৳ " + (Number(product.salePrice) || 0);
+    }
+
+    if (stock) {
+      stock.textContent = this.getStock(product);
+    }
 
     this.message(
-      "সম্ভাব্য মিল পাওয়া গেছে। মিলের স্কোর: " +
+      "সম্ভাব্য পণ্য: " +
+      (product.name || "নাম নেই") +
+      " | মিলের স্কোর: " +
       (score * 100).toFixed(1) +
-      "%. নিশ্চিত করুন।"
+      "%। যাচাই করে নিশ্চিত করুন।"
     );
   },
 
@@ -159,24 +165,35 @@ window.CMSalesCamera = {
       return;
     }
 
-    const productId = this.lastMatch.productId;
-
     if (!window.CMSales) {
       this.message("বিক্রয় মডিউল প্রস্তুত নয়");
       return;
     }
 
+    const productId = this.lastMatch.productId;
+
     const added = window.CMSales.addProduct(productId);
 
-    if (added !== false) {
-      this.message("পণ্য কার্টে যোগ করা হয়েছে");
+    if (added === true) {
+      this.message("পণ্য কার্টে যোগ হয়েছে। পরবর্তী পণ্য দেখান।");
+
       this.hideCandidate();
+
+      this.lastProductId = null;
+      this.lastScore = 0;
+
+    } else {
+      this.message("পণ্য কার্টে যোগ হয়নি। তথ্য ও স্টক পরীক্ষা করুন।");
     }
   },
 
   reject() {
     this.hideCandidate();
-    this.message("পণ্য বাতিল করা হয়েছে");
+
+    this.lastProductId = null;
+    this.lastScore = 0;
+
+    this.message("পণ্য বাতিল হয়েছে। আবার স্ক্যান করুন।");
   },
 
   getStock(product) {
@@ -189,7 +206,9 @@ window.CMSalesCamera = {
   message(text) {
     const status = document.getElementById("salesCameraStatus");
 
-    if (status) status.textContent = text;
+    if (status) {
+      status.textContent = text;
+    }
   },
 
   stop() {
@@ -207,17 +226,22 @@ window.CMSalesCamera = {
     this.scanning = false;
     this.modelReady = false;
 
+    this.hideCandidate();
+
     const video = document.getElementById("salesCameraVideo");
 
-    if (video) video.srcObject = null;
+    if (video) {
+      video.srcObject = null;
+    }
 
-    this.message("ক্যামেরা বন্ধ");
+    this.message("ক্যামেরা বন্ধ। কার্টের পণ্য সংরক্ষিত আছে।");
   }
 };
 
 /* BUTTON CONNECTIONS */
 
 document.addEventListener("DOMContentLoaded", () => {
+
   document.getElementById("startSalesCameraBtn")
     ?.addEventListener("click", () => {
       window.CMSalesCamera.start();
@@ -237,4 +261,5 @@ document.addEventListener("DOMContentLoaded", () => {
     ?.addEventListener("click", () => {
       window.CMSalesCamera.reject();
     });
+
 });
