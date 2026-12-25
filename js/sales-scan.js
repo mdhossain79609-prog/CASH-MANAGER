@@ -288,9 +288,8 @@ async function scanProduct(preparedProducts) {
       (best.score * 100).toFixed(1) + "%";
 
     const reliableMatch =
-      best.score >= 0.80 &&
-      (!second || best.score - second.score >= 0.07);
-
+  best.score >= 0.45 &&
+  (!second || best.score - second.score >= 0.05);
     if (!reliableMatch) {
       candidateProductId = null;
       candidateCount = 0;
