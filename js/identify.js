@@ -180,29 +180,77 @@ function blobToDataURL(blob) {
   });
 }
 
-/* Capture photo */
+
+/* Capture Photo + Remove Background */
+
 document.getElementById("captureBtn")
   .addEventListener("click", async () => {
 
     try {
-      const photo = await window.CMCamera.capture(cameraVideo);
 
-      if (!photo) {
+      const originalPhoto =
+        await window.CMCamera.capture(cameraVideo);
+
+      if (!originalPhoto) {
         throw new Error("ছবি তৈরি করা যায়নি");
       }
 
-      if (capturedPhotoUrl) {
-        URL.revokeObjectURL(capturedPhotoUrl);
+      // Keep original photo as safe backup
+      const originalData =
+        await preparePhoto(originalPhoto);
+
+      if (!originalData) {
+        throw new Error("মূল ছবি প্রস্তুত হয়নি");
       }
 
-      capturedPhotoUrl = URL.createObjectURL(photo);
+      // Default: original photo
+      capturedPhotoData = originalData;
+
+      cameraMessage.textContent =
+        "AI ব্যাকগ্রাউন্ড সরাচ্ছে...";
+
+      try {
+
+        if (!window.CMBackgroundRemover) {
+          throw new Error("Background AI পাওয়া যায়নি");
+        }
+
+        const transparentBlob =
+          await window.CMBackgroundRemover.remove(
+            originalPhoto,
+            progress => {
+
+              cameraMessage.textContent =
+                "ব্যাকগ্রাউন্ড সরানো হচ্ছে... " +
+                progress.percent + "%";
+            }
+          );
+
+        const pngBlob =
+          await prepareTransparentPNG(transparentBlob);
+
+        capturedPhotoData =
+          await blobToDataURL(pngBlob);
+
+        if (capturedPhotoUrl) {
+          URL.revokeObjectURL(capturedPhotoUrl);
+        }
+
+        capturedPhotoUrl =
+          URL.createObjectURL(pngBlob);
+
+        cameraMessage.textContent =
+          "ব্যাকগ্রাউন্ড সরানো হয়েছে। PNG প্রস্তুত!";
+
+      } catch (aiError) {
+
+        console.error("Background Removal Error:", aiError);
+
+        cameraMessage.textContent =
+          "ব্যাকগ্রাউন্ড সরানো যায়নি। মূল ছবি ব্যবহার হবে।";
+      }
+
       capturedImage.src = capturedPhotoUrl;
-
-      capturedPhotoData = await preparePhoto(photo);
-
-      if (!capturedPhotoData) {
-        throw new Error("ছবি প্রস্তুত করা যায়নি");
-      }
 
       capturedImage.hidden = false;
       cameraVideo.hidden = true;
@@ -211,12 +259,12 @@ document.getElementById("captureBtn")
 
       document.getElementById("retakeBtn").hidden = false;
 
-      cameraMessage.textContent =
-        "ছবি তোলা হয়েছে। এখন পণ্যের তথ্য লিখুন।";
-
     } catch (error) {
+
       cameraMessage.textContent =
-        "সমস্যা: " + (error.message || "অজানা ত্রুটি");
+        "সমস্যা: " + error.message;
+
+      console.error(error);
     }
   });
 
