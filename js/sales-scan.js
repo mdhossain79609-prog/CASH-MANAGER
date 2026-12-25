@@ -25,7 +25,9 @@ let scanTimer = null;
 let wakeLock = null;
 let currentProduct = null;
 let cart = [];
-
+let scanBusy = false;
+let candidateProductId = null;
+let candidateCount = 0;
 const canvas = document.createElement("canvas");
 canvas.width = 120;
 canvas.height = 120;
@@ -167,12 +169,16 @@ async function prepareProducts() {
   const products = getProducts();
   const prepared = [];
 
+  if (!window.CMImageAI || !window.CMImageAI.ready) {
+    throw new Error("AI মডেল এখনো প্রস্তুত নয়।");
+  }
+
   for (const product of products) {
     if (!product.photo) continue;
 
     try {
       const img = await loadImage(product.photo);
-      const feature = getImageFeature(img);
+      const feature = window.CMImageAI.getEmbedding(img);
 
       prepared.push({
         product,
@@ -180,7 +186,7 @@ async function prepareProducts() {
       });
 
     } catch (error) {
-      console.log("ছবি লোড হয়নি:", product.name);
+      console.log("AI ছবি প্রস্তুত করতে পারেনি:", product.name);
     }
   }
 
@@ -234,7 +240,7 @@ async function startScanner() {
 
     scanTimer = setInterval(() => {
       scanProduct(products);
-    }, 1500);
+    }, 700);
 
   } catch (error) {
     alert("ক্যামেরা চালু করা যায়নি: " + error.message);
@@ -244,8 +250,9 @@ async function startScanner() {
 
 /* AUTOMATIC IMAGE SCANNING */
 
-function scanProduct(preparedProducts) {
+async function scanProduct(preparedProducts) {
   if (
+    scanBusy ||
     !video.videoWidth ||
     !video.videoHeight ||
     currentProduct
@@ -253,13 +260,16 @@ function scanProduct(preparedProducts) {
     return;
   }
 
+  scanBusy = true;
+
   try {
-    const liveFeature = getImageFeature(video);
+    const liveFeature =
+      window.CMImageAI.getEmbedding(video);
 
     const results = preparedProducts
       .map(item => ({
         product: item.product,
-        score: compareFeatures(
+        score: window.CMImageAI.similarity(
           liveFeature,
           item.feature
         )
@@ -268,45 +278,58 @@ function scanProduct(preparedProducts) {
 
     const best = results[0];
     const second = results[1];
-if (best) {
-  cameraMessage.textContent =
-    "সবচেয়ে কাছের পণ্য: " +
-    best.product.name +
-    " | মিল: " +
-    (best.score * 100).toFixed(1) +
-    "%";
-}
-    if (
-      best &&
-      best.score >= 0.58 &&
-      (!second || best.score - second.score >= 0.04)
-    ) {
-      currentProduct = best.product;
 
-      matchedBox.innerHTML = `
-        <strong>${escapeText(best.product.name)}</strong>
-        <p>Product ID: ${escapeText(best.product.productId || "")}</p>
-        <p>বিক্রয় দর: ৳ ${Number(best.product.salePrice || 0).toFixed(2)}</p>
-        <p>মিলের স্কোর: ${(best.score * 100).toFixed(0)}%</p>
-      `;
+    if (!best) return;
 
-      rateInput.value = Number(
-        best.product.salePrice || 0
-      );
+    cameraMessage.textContent =
+      "পণ্য পরীক্ষা হচ্ছে: " +
+      best.product.name +
+      " | মিল: " +
+      (best.score * 100).toFixed(1) + "%";
 
-      confirmBtn.disabled = false;
+    const reliableMatch =
+      best.score >= 0.80 &&
+      (!second || best.score - second.score >= 0.07);
 
-      cameraMessage.textContent =
-        "পণ্য শনাক্ত হয়েছে — নিশ্চিত করুন";
-
-      stopScanningTimer();
-    } else {
-      cameraMessage.textContent =
-        "পণ্য খোঁজা হচ্ছে...";
+    if (!reliableMatch) {
+      candidateProductId = null;
+      candidateCount = 0;
+      return;
     }
 
+    if (candidateProductId === best.product.productId) {
+      candidateCount++;
+    } else {
+      candidateProductId = best.product.productId;
+      candidateCount = 1;
+    }
+
+    // পরপর তিনটি ফ্রেমে একই পণ্য মিলতে হবে
+    if (candidateCount < 3) return;
+
+    currentProduct = best.product;
+
+    matchedBox.innerHTML = `
+      <strong>${escapeText(best.product.name)}</strong>
+      <p>Product ID: ${escapeText(best.product.productId || "")}</p>
+      <p>বিক্রয় দর: ৳ ${Number(best.product.salePrice || 0).toFixed(2)}</p>
+      <p>AI মিলের স্কোর: ${(best.score * 100).toFixed(1)}%</p>
+      <p>পরপর ৩টি ফ্রেমে মিল পাওয়া গেছে।</p>
+    `;
+
+    rateInput.value = Number(best.product.salePrice || 0);
+
+    confirmBtn.disabled = false;
+
+    cameraMessage.textContent =
+      "পণ্য শনাক্ত হয়েছে — নিশ্চিত করুন";
+
+    stopScanningTimer();
+
   } catch (error) {
-    console.log("Image matching error:", error);
+    console.log("AI scanning error:", error);
+  } finally {
+    scanBusy = false;
   }
 }
 
