@@ -24,7 +24,7 @@ window.CMSalesCamera = {
     try {
       this.message("ক্যামেরা চালু হচ্ছে...");
 
-      await window.CMCamera.start(video);
+      await window.CMCamera.start(video, "user");
 
       this.stream = video.srcObject;
       this.running = true;
