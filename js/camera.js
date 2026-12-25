@@ -4,7 +4,7 @@
 window.CMCamera = {
   stream: null,
 
-  async start(videoElement) {
+  async start(videoElement, facingMode = "environment") {
     this.stop();
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -12,7 +12,9 @@ window.CMCamera = {
     }
 
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } },
+      video: {
+        facingMode: { ideal: facingMode }
+      },
       audio: false
     });
 
@@ -28,7 +30,8 @@ window.CMCamera = {
       }
 
       videoElement.onloadeddata = resolve;
-      videoElement.onerror = () => reject(new Error("ভিডিও চালু হয়নি"));
+      videoElement.onerror = () =>
+        reject(new Error("ভিডিও চালু হয়নি"));
     });
 
     await videoElement.play();
