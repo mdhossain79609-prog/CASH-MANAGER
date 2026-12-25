@@ -420,3 +420,68 @@ window.addEventListener("pagehide", () => {
     URL.revokeObjectURL(capturedPhotoUrl);
   }
 });
+
+/* Generate AI data for older saved products */
+
+window.CMUpdateOldProductAI = async function() {
+  const button = document.getElementById("updateOldAIButton");
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "AI তথ্য তৈরি হচ্ছে...";
+  }
+
+  try {
+    const ready = await window.CMImageAI.load();
+
+    if (!ready) {
+      throw new Error("AI মডেল লোড হয়নি");
+    }
+
+    const products = getProducts();
+
+    let updated = 0;
+    let skipped = 0;
+
+    for (const product of products) {
+      if (!product.photo || Array.isArray(product.aiEmbedding)) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        product.aiEmbedding =
+          await createProductEmbedding(product.photo);
+
+        if (product.aiEmbedding) {
+          updated++;
+        } else {
+          skipped++;
+        }
+      } catch (error) {
+        console.error(error);
+        skipped++;
+      }
+    }
+
+    localStorage.setItem(
+      "cm_products",
+      JSON.stringify(products)
+    );
+
+    alert(
+      "AI তথ্য তৈরি সম্পন্ন!\n" +
+      "আপডেট হয়েছে: " + updated +
+      "\nবাদ গেছে: " + skipped
+    );
+
+  } catch (error) {
+    alert("সমস্যা: " + error.message);
+
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "পুরোনো পণ্যের AI তথ্য তৈরি";
+    }
+  }
+};
