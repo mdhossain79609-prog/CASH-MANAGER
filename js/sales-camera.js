@@ -38,7 +38,19 @@ await window.CMCamera.start(video, cameraMode);
         throw new Error("AI ইঞ্জিন পাওয়া যায়নি");
       }
 
-      this.modelReady = await window.CMImageAI.load();
+      // CAMERA SELECTOR CONNECTION
+
+document.getElementById("salesCameraMode")
+  ?.addEventListener("change", async () => {
+
+    if (!window.CMSalesCamera.running) {
+      return;
+    }
+
+    window.CMSalesCamera.stop();
+
+    await window.CMSalesCamera.start();
+  });
 
       if (!this.modelReady) {
         this.message("AI প্রস্তুত নয়। ম্যানুয়াল বিক্রয় ব্যবহার করুন।");
