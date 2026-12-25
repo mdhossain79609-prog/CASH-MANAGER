@@ -19,16 +19,17 @@ window.CMBackgroundRemover = {
           "https://esm.sh/@imgly/background-removal@1.7.0?bundle"
         );
 
-        this.module = library.default;
+        this.module =
+          library.default || library.removeBackground;
 
         if (typeof this.module !== "function") {
-          throw new Error("Background AI মডিউল পাওয়া যায়নি");
+          throw new Error("AI মডিউল পাওয়া যায়নি");
         }
 
         return true;
 
       } catch (error) {
-        console.error("Background AI Load Error:", error);
+        console.error("Background AI Error:", error);
         this.module = null;
         throw error;
 
@@ -50,7 +51,7 @@ window.CMBackgroundRemover = {
 
     const result = await this.module(imageBlob, {
 
-      model: "small",
+      model: "isnet_quint8",
 
       output: {
         format: "image/png",
@@ -59,11 +60,9 @@ window.CMBackgroundRemover = {
       },
 
       progress: (key, current, total) => {
-
         if (typeof onProgress === "function") {
-
           const percent = total > 0
-            ? Math.round((current / total) * 100)
+            ? Math.round(current / total * 100)
             : 0;
 
           onProgress({
@@ -77,7 +76,7 @@ window.CMBackgroundRemover = {
     });
 
     if (!(result instanceof Blob) || result.size === 0) {
-      throw new Error("স্বচ্ছ PNG তৈরি করা যায়নি");
+      throw new Error("PNG তৈরি করা যায়নি");
     }
 
     return result;
