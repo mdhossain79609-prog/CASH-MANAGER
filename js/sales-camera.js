@@ -266,3 +266,17 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
 });
+
+  // CAMERA SELECTOR CONNECTION
+
+  document.getElementById("salesCameraMode")
+    ?.addEventListener("change", async () => {
+
+      if (!window.CMSalesCamera.running) {
+        return;
+      }
+
+      window.CMSalesCamera.stop();
+
+      await window.CMSalesCamera.start();
+    });
