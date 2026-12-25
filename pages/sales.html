@@ -102,7 +102,27 @@
         grid-template-columns: 1fr;
       }
     }
-  </style>
+    
+.camera-selector {
+  margin: 12px 0;
+  padding: 12px;
+  background: #eef5ff;
+  border-radius: 9px;
+}
+
+.camera-selector label {
+  display: block;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.camera-selector select {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #ccd6e5;
+  border-radius: 7px;
+}
+ </style>
 </head>
 
 <body>
@@ -137,6 +157,15 @@
       <!-- CAMERA SCANNER -->
       <div class="scanner-panel">
         <h3>ক্যামেরা দিয়ে পণ্য শনাক্তকরণ</h3>
+
+<div class="camera-selector">
+  <label for="salesCameraMode">ক্যামেরা নির্বাচন করুন</label>
+
+  <select id="salesCameraMode">
+    <option value="environment">পেছনের ক্যামেরা</option>
+    <option value="user">সামনের ক্যামেরা</option>
+  </select>
+</div>
 
         <video
           id="salesCameraVideo"
