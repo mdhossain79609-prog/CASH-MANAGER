@@ -126,55 +126,56 @@
     salePrice.value = number(product.salePrice);
   }
 
-  /* =========================================
-     ADD PRODUCT TO CART
-  ========================================= */
+  
+/* ADD PRODUCT TO CART */
 
-  function addToCart() {
-    const product = getProduct(productSelect.value);
+function addToCart() {
+  const product = getProduct(productSelect.value);
 
-    if (!product) {
-      alert("প্রথমে একটি পণ্য নির্বাচন করুন।");
-      return;
-    }
-
-    const qty = number(saleQty.value);
-    const price = number(salePrice.value);
-
-    if (qty <= 0 || price < 0) {
-      alert("সঠিক পরিমাণ ও মূল্য লিখুন।");
-      return;
-    }
-
-    const currentStock = getStock(product);
-
-    const existing = cart.find(
-      item => String(item.productId) === String(product.productId)
-    );
-
-    const alreadyAdded = existing ? existing.qty : 0;
-
-    if (qty + alreadyAdded > currentStock) {
-      alert("পর্যাপ্ত স্টক নেই।");
-      return;
-    }
-
-    if (existing) {
-      existing.qty += qty;
-      existing.price = price;
-    } else {
-      cart.push({
-        productId: product.productId,
-        name: product.name,
-        qty,
-        price,
-        photo: product.photo || ""
-      });
-    }
-
-    renderCart();
-    showSelectedProduct();
+  if (!product) {
+    alert("প্রথমে একটি পণ্য নির্বাচন করুন।");
+    return false;
   }
+
+  const qty = number(saleQty.value);
+  const price = number(salePrice.value);
+
+  if (qty <= 0 || price < 0) {
+    alert("সঠিক পরিমাণ ও মূল্য লিখুন।");
+    return false;
+  }
+
+  const currentStock = getStock(product);
+
+  const existing = cart.find(
+    item => String(item.productId) === String(product.productId)
+  );
+
+  const alreadyAdded = existing ? existing.qty : 0;
+
+  if (qty + alreadyAdded > currentStock) {
+    alert("পর্যাপ্ত স্টক নেই।");
+    return false;
+  }
+
+  if (existing) {
+    existing.qty += qty;
+    existing.price = price;
+  } else {
+    cart.push({
+      productId: product.productId,
+      name: product.name,
+      qty,
+      price,
+      photo: product.photo || ""
+    });
+  }
+
+  renderCart();
+  showSelectedProduct();
+
+  return true;
+}
 
   /* =========================================
      CART CONTROLS
@@ -829,22 +830,28 @@
 
   start();
 
-  /* Other modules can use these methods */
-  window.CMSales = {
-    getCart: () => cart.map(item => ({ ...item })),
-    addProduct: productId => {
-      const product = getProduct(productId);
-      if (!product) return false;
+/* Other modules can use these methods */
 
-      productSelect.value = productId;
-      showSelectedProduct();
-      return addToCart();
-    },
-    refresh: () => {
-      renderProductOptions();
-      renderCart();
-      renderSalesHistory();
-    }
-  };
+window.CMSales = {
+  getCart: () => cart.map(item => ({ ...item })),
+
+  addProduct: productId => {
+    const product = getProduct(productId);
+
+    if (!product) return false;
+
+    productSelect.value = product.productId;
+
+    showSelectedProduct();
+
+    return addToCart();
+  },
+
+  refresh: () => {
+    renderProductOptions();
+    renderCart();
+    renderSalesHistory();
+  }
+};
 
 })();
