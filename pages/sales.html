@@ -4,161 +4,447 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#073477">
-  <title>বিক্রয় - CASH MANAGER</title>
+  <title>CASH MANAGER - বিক্রয়</title>
+
+  <link rel="stylesheet" href="../css/style.css">
   <link rel="stylesheet" href="../css/sales.css">
+  <link rel="stylesheet" href="../css/compact.css">
+
+  <style>
+    [hidden] {
+      display: none !important;
+    }
+
+    .scanner-panel {
+      background: #fff;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+
+    .scanner-video {
+      width: 100%;
+      max-height: 280px;
+      object-fit: cover;
+      background: #111;
+      border-radius: 10px;
+    }
+
+    .scanner-actions,
+    .percentage-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .scanner-actions button {
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      font-weight: bold;
+    }
+
+    .scanner-status {
+      padding: 10px;
+      background: #eef5ff;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .percentage-card {
+      padding: 10px;
+      background: #f2f6fc;
+      border-radius: 9px;
+    }
+
+    .percentage-card label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+
+    .percentage-card input {
+      width: 100%;
+    }
+
+    .calculation-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 0;
+    }
+
+    .calculation-total {
+      border-top: 1px solid #ccd6e5;
+      margin-top: 8px;
+      padding-top: 12px;
+      font-weight: bold;
+      font-size: 18px;
+    }
+
+    .internal-profit {
+      background: #fff8e5;
+      padding: 10px;
+      border-radius: 8px;
+      margin-top: 10px;
+    }
+
+    .scanner-detected {
+      border: 1px solid #d5e1f0;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 420px) {
+      .percentage-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
 </head>
+
 <body>
 
-<header class="topbar">
-  <a href="../index.html" class="back">←</a>
-  <div>
-    <h1>CASH MANAGER</h1>
-    <p>বিক্রয় বিভাগ</p>
-  </div>
-</header>
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <button type="button" onclick="history.back()">←</button>
+    <h1>বিক্রয় ব্যবস্থা</h1>
+  </header>
 
-<main class="container">
+  <main class="container">
 
-  <section class="page-heading">
-    <h2>বিক্রয় ব্যবস্থাপনা</h2>
-    <p>পণ্য বিক্রি ও ডেলিভারি পরিচালনা করুন</p>
-  </section>
-
-  <section class="sales-menu">
-    <button class="menu-card active" id="storageSaleTab">
-      <span>🛒</span>
-      <strong>স্টোরেজ পণ্য</strong>
-      <small>দোকানের সংরক্ষিত পণ্য বিক্রি</small>
-    </button>
-
-    <button class="menu-card" id="deliveryTab">
-      <span>🚚</span>
-      <strong>পণ্য ডেলিভারি</strong>
-      <small>অর্ডার ও ডেলিভারি ব্যবস্থাপনা</small>
-    </button>
-  </section>
-
-  <section id="storageSaleSection">
-<button onclick="location.href='sales-scan.html'">
-  📷 ছবি দিয়ে পণ্য স্ক্যান
-</button>
-    <div class="section-heading">
-      <h2>নতুন বিক্রয়</h2>
-      <p>একটি ইনভয়েসে একাধিক পণ্য যোগ করুন</p>
+    <div class="page-heading">
+      <h2>পণ্য বিক্রয়</h2>
+      <p>পণ্য শনাক্ত করুন, কার্টে যোগ করুন এবং বিল তৈরি করুন।</p>
     </div>
 
-    <div class="panel">
-
-      <label for="productSelect">স্টোরেজ থেকে পণ্য নির্বাচন</label>
-      <select id="productSelect">
-        <option value="">পণ্য নির্বাচন করুন</option>
-      </select>
-
-      <div id="selectedProductInfo" class="product-info">
-        স্টোরেজ থেকে একটি পণ্য নির্বাচন করুন।
-      </div>
-
-      <div class="form-grid">
-        <div>
-          <label for="saleQty">বিক্রয়ের পরিমাণ</label>
-          <input id="saleQty" type="number" min="0.01"
-                 step="any" placeholder="পরিমাণ লিখুন">
-        </div>
-
-        <div>
-          <label for="salePrice">প্রতি এককের বিক্রয়মূল্য</label>
-          <input id="salePrice" type="number" min="0"
-                 step="any" placeholder="টাকা">
-        </div>
-      </div>
-
-      <button type="button" class="primary-btn" id="addToCartBtn">
-        + ইনভয়েসে পণ্য যোগ করুন
+    <!-- SALES MENU -->
+    <div class="sales-menu">
+      <button type="button" id="storageSaleTab">
+        স্টোর থেকে বিক্রয়
       </button>
 
-    </div>
-
-    <div class="section-heading">
-      <h2>ইনভয়েসের পণ্য</h2>
-    </div>
-
-    <div class="panel">
-      <div id="cartList">
-        <p class="empty">এখনো কোনো পণ্য যোগ করা হয়নি।</p>
-      </div>
-
-      <div class="total-box">
-        <span>মোট বিল</span>
-        <strong id="grandTotal">0 টাকা</strong>
-      </div>
-    </div>
-
-    <div class="section-heading">
-      <h2>ক্রেতার ও পেমেন্টের তথ্য</h2>
-    </div>
-
-    <div class="panel">
-
-      <label for="customerName">ক্রেতার নাম</label>
-      <input id="customerName" type="text"
-             placeholder="ক্রেতার নাম">
-
-      <label for="customerPhone">মোবাইল নম্বর</label>
-      <input id="customerPhone" type="tel"
-             placeholder="মোবাইল নম্বর">
-
-      <label for="paymentType">পেমেন্টের ধরন</label>
-      <select id="paymentType">
-        <option value="cash">সম্পূর্ণ নগদ</option>
-        <option value="due">সম্পূর্ণ বাকি</option>
-        <option value="partial">আংশিক পরিশোধ</option>
-      </select>
-
-      <div id="paidAmountBox" hidden>
-        <label for="paidAmount">পরিশোধিত টাকা</label>
-        <input id="paidAmount" type="number"
-               min="0" step="any" placeholder="টাকা">
-      </div>
-
-      <label for="saleNote">বিক্রয়ের নোট</label>
-      <textarea id="saleNote"
-                placeholder="প্রয়োজনীয় তথ্য"></textarea>
-
-      <div class="payment-summary">
-        <div>
-          <span>পরিশোধিত</span>
-          <strong id="paidPreview">0 টাকা</strong>
-        </div>
-        <div>
-          <span>বাকি</span>
-          <strong id="duePreview">0 টাকা</strong>
-        </div>
-      </div>
-
-      <button type="button" class="confirm-btn" id="confirmSaleBtn">
-        বিক্রয় নিশ্চিত করুন
+      <button type="button" id="deliveryTab">
+        ডেলিভারি
       </button>
-
     </div>
 
-    <div class="section-heading">
-      <h2>বিক্রয়ের ইতিহাস</h2>
-    </div>
+    <!-- STORAGE SALE -->
+    <section id="storageSaleSection">
 
-    <div id="salesHistory"></div>
+      <!-- CAMERA SCANNER -->
+      <div class="scanner-panel">
+        <h3>ক্যামেরা দিয়ে পণ্য শনাক্তকরণ</h3>
 
-  </section>
+        <video
+          id="salesCameraVideo"
+          class="scanner-video"
+          autoplay
+          muted
+          playsinline
+        ></video>
 
-  <section id="deliverySection" hidden>
-    <div class="panel coming-soon">
-      <h2>🚚 পণ্য ডেলিভারি</h2>
-      <p>অর্ডার গ্রহণ, পণ্য নির্বাচন, ঠিকানা ও ডেলিভারি পরিচালনার ব্যবস্থা এখানে তৈরি করা হবে।</p>
-    </div>
-  </section>
+        <div class="scanner-actions">
+          <button type="button" id="startSalesCameraBtn">
+            ক্যামেরা চালু
+          </button>
 
-</main>
+          <button type="button" id="stopSalesCameraBtn">
+            ক্যামেরা বন্ধ
+          </button>
+        </div>
 
-<script src="../js/sales.js"></script>
+        <div id="salesCameraStatus" class="scanner-status">
+          ক্যামেরা চালু করার জন্য প্রস্তুত।
+        </div>
+
+        <!-- DETECTED PRODUCT -->
+        <div id="salesRecognitionPanel" class="scanner-detected" hidden>
+
+          <h4>শনাক্ত হওয়া পণ্য</h4>
+
+          <img
+            id="salesDetectedImage"
+            src=""
+            alt="শনাক্ত পণ্যের ছবি"
+            style="width:100%;max-height:150px;object-fit:contain;"
+          >
+
+          <p>
+            পণ্যের নাম:
+            <strong id="salesDetectedName">—</strong>
+          </p>
+
+          <p>
+            বিক্রয় মূল্য:
+            <strong id="salesDetectedPrice">—</strong>
+          </p>
+
+          <p>
+            স্টক:
+            <strong id="salesDetectedStock">—</strong>
+          </p>
+
+          <div class="scanner-actions">
+            <button type="button" id="confirmDetectedProductBtn">
+              নিশ্চিত করে যোগ করুন
+            </button>
+
+            <button type="button" id="rejectDetectedProductBtn">
+              বাতিল করুন
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- MANUAL PRODUCT SELECTION -->
+      <section class="panel">
+
+        <div class="section-heading">
+          <h3>পণ্য নির্বাচন</h3>
+        </div>
+
+        <label for="productSelect">স্টোরের পণ্য</label>
+
+        <select id="productSelect">
+          <option value="">পণ্য নির্বাচন করুন</option>
+        </select>
+
+        <div id="selectedProductInfo" class="product-info">
+          পণ্য নির্বাচন করলে বিস্তারিত দেখা যাবে।
+        </div>
+
+        <div class="form-grid">
+
+          <div>
+            <label for="saleQty">পরিমাণ</label>
+            <input
+              type="number"
+              id="saleQty"
+              min="0.01"
+              step="any"
+              value="1"
+            >
+          </div>
+
+          <div>
+            <label for="salePrice">বিক্রয় মূল্য</label>
+            <input
+              type="number"
+              id="salePrice"
+              min="0"
+              step="any"
+              placeholder="বিক্রয় মূল্য"
+            >
+          </div>
+
+        </div>
+
+        <button type="button" id="addToCartBtn" class="primary-btn">
+          কার্টে যোগ করুন
+        </button>
+
+      </section>
+
+      <!-- CART -->
+      <section class="panel">
+
+        <div class="section-heading">
+          <h3>বিক্রয় কার্ট</h3>
+        </div>
+
+        <div id="cartList">
+          <p class="empty">এখনো কোনো পণ্য যোগ করা হয়নি।</p>
+        </div>
+
+        <!-- BILL CALCULATION -->
+        <div class="total-box">
+
+          <div class="calculation-row">
+            <span>মোট পণ্যমূল্য</span>
+            <strong id="subTotalPreview">৳ ০.০০</strong>
+          </div>
+
+          <div class="percentage-grid">
+
+            <div class="percentage-card">
+              <label for="discountPercent">
+                ডিসকাউন্ট (%)
+              </label>
+
+              <input
+                type="number"
+                id="discountPercent"
+                min="0"
+                max="100"
+                step="any"
+                value="0"
+              >
+
+              <small id="discountAmountPreview">
+                ছাড়: ৳ ০.০০
+              </small>
+            </div>
+
+            <div class="percentage-card">
+              <label for="vatPercent">
+                VAT (%)
+              </label>
+
+              <input
+                type="number"
+                id="vatPercent"
+                min="0"
+                step="any"
+                value="0"
+              >
+
+              <small id="vatAmountPreview">
+                VAT: ৳ ০.০০
+              </small>
+            </div>
+
+          </div>
+
+          <div class="calculation-row calculation-total">
+            <span>সর্বমোট বিল</span>
+            <strong id="grandTotal">৳ ০.০০</strong>
+          </div>
+
+          <div class="internal-profit">
+            <strong>আনুমানিক লাভ</strong>
+            <span id="profitPreview">পরবর্তী ধাপে হিসাব যুক্ত হবে</span>
+            <p>
+              <small>এটি শুধু দোকানদারের জন্য। কাস্টমার রসিদে দেখানো হবে না।</small>
+            </p>
+          </div>
+
+        </div>
+
+      </section>
+
+      <!-- CUSTOMER INFORMATION -->
+      <section class="panel">
+
+        <div class="section-heading">
+          <h3>ক্রেতার তথ্য</h3>
+        </div>
+
+        <label for="customerName">ক্রেতার নাম</label>
+        <input
+          type="text"
+          id="customerName"
+          placeholder="ক্রেতার নাম"
+        >
+
+        <label for="customerPhone">মোবাইল নম্বর</label>
+        <input
+          type="tel"
+          id="customerPhone"
+          placeholder="মোবাইল নম্বর"
+        >
+
+      </section>
+
+      <!-- PAYMENT -->
+      <section class="panel">
+
+        <div class="section-heading">
+          <h3>পেমেন্ট ব্যবস্থা</h3>
+        </div>
+
+        <label for="paymentType">পেমেন্টের ধরন</label>
+
+        <select id="paymentType">
+          <option value="cash">সম্পূর্ণ নগদ</option>
+          <option value="due">সম্পূর্ণ বাকি</option>
+          <option value="partial">আংশিক পেমেন্ট</option>
+        </select>
+
+        <label for="paidAmount">জমা টাকা</label>
+
+        <input
+          type="number"
+          id="paidAmount"
+          min="0"
+          step="any"
+          placeholder="জমা টাকার পরিমাণ"
+        >
+
+        <div class="payment-summary">
+
+          <div class="calculation-row">
+            <span>জমা</span>
+            <strong id="paidPreview">৳ ০.০০</strong>
+          </div>
+
+          <div class="calculation-row">
+            <span>বাকি</span>
+            <strong id="duePreview">৳ ০.০০</strong>
+          </div>
+
+          <div class="calculation-row">
+            <span>জমার শতাংশ</span>
+            <strong id="paidPercentPreview">০%</strong>
+          </div>
+
+          <div class="calculation-row">
+            <span>বাকি শতাংশ</span>
+            <strong id="duePercentPreview">০%</strong>
+          </div>
+
+        </div>
+
+        <label for="saleNote">নোট</label>
+        <textarea
+          id="saleNote"
+          rows="3"
+          placeholder="প্রয়োজনীয় নোট"
+        ></textarea>
+
+        <button
+          type="button"
+          id="confirmSaleBtn"
+          class="confirm-btn"
+        >
+          বিল তৈরি করুন
+        </button>
+
+      </section>
+
+      <!-- SALES HISTORY -->
+      <section class="panel">
+
+        <div class="section-heading">
+          <h3>বিক্রয় ইতিহাস</h3>
+        </div>
+
+        <div id="salesHistory">
+          <p class="empty">এখনো কোনো বিক্রয় নেই।</p>
+        </div>
+
+      </section>
+
+    </section>
+
+    <!-- DELIVERY SECTION -->
+    <section id="deliverySection" hidden>
+
+      <div class="panel coming-soon">
+        <h3>ডেলিভারি ব্যবস্থা</h3>
+        <p>এই বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।</p>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- CAMERA AND SALES SCRIPTS -->
+  <script src="../js/camera.js"></script>
+  <script src="../js/sales.js"></script>
+
 </body>
 </html>
