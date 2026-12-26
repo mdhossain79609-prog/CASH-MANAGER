@@ -36,35 +36,66 @@
     </button>
 
     <button class="storage-card" onclick="CMOpenStore('reserved')">
-      <span>🔐</span>
+      <span>📦</span>
       <h3>সংরক্ষিত স্টোর</h3>
       <p>আলাদা সংরক্ষিত পণ্য ও হিসাব</p>
     </button>
 
     <button class="storage-card" onclick="CMOpenTransfer()">
       <span>🔄</span>
-      <h3>পণ্য হস্তান্তর</h3>
+      <h3>পণ্য ট্রান্সফার</h3>
       <p>এক স্টোর থেকে অন্য স্টোরে পণ্য পাঠান</p>
     </button>
 
   </section>
 
+  <!-- MAIN STORE -->
+
   <section id="mainStorePanel" class="storage-panel" hidden>
+
     <h2>মেইন স্টোর</h2>
-    <p>এখানে মেইন স্টোরের পণ্য ও হিসাব দেখানো হবে।</p>
+
+    <div class="storage-toolbar">
+      <input
+        type="search"
+        id="mainStoreSearch"
+        placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
+        oninput="CMRenderStore('main')"
+      >
+    </div>
+
     <div id="mainStoreProducts"></div>
+
     <button onclick="CMClosePanels()">ফিরে যান</button>
+
   </section>
+
+  <!-- RESERVED STORE -->
 
   <section id="reservedStorePanel" class="storage-panel" hidden>
+
     <h2>সংরক্ষিত স্টোর</h2>
-    <p>এখানে সংরক্ষিত স্টোরের আলাদা হিসাব থাকবে।</p>
+
+    <div class="storage-toolbar">
+      <input
+        type="search"
+        id="reservedStoreSearch"
+        placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
+        oninput="CMRenderStore('reserved')"
+      >
+    </div>
+
     <div id="reservedStoreProducts"></div>
+
     <button onclick="CMClosePanels()">ফিরে যান</button>
+
   </section>
 
+  <!-- TRANSFER -->
+
   <section id="transferPanel" class="storage-panel" hidden>
-    <h2>পণ্য হস্তান্তর</h2>
+
+    <h2>পণ্য ট্রান্সফার</h2>
 
     <label for="transferFrom">যেখান থেকে:</label>
     <select id="transferFrom">
@@ -98,6 +129,7 @@
     <div id="transferPreview"></div>
 
     <button onclick="CMClosePanels()">ফিরে যান</button>
+
   </section>
 
 </main>
