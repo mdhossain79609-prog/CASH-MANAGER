@@ -31,9 +31,12 @@
     <select id="productSelect" required>
       <option value="">পণ্য নির্বাচন করুন</option>
     </select>
-
-    <p id="productInfo" class="info"></p>
-
+    <p id="productInfo" class="info"></p> 
+<label>পণ্য কোন স্টোরে জমা হবে?</label>
+<select id="purchaseStore" required>
+  <option value="main">মেইন স্টোর</option>
+  <option value="reserved">সংরক্ষিত স্টোর</option>
+</select>
     <label>পরিমাণ</label>
     <input type="number" id="quantity"
       min="0.001" step="any" placeholder="পণ্যের পরিমাণ" required>
