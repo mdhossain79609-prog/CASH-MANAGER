@@ -1,5 +1,10 @@
+/* CASH MANAGER - STORAGE SYSTEM
+   Safe Legacy Product Migration
+*/
 
-/* CASH MANAGER - STORAGE TABLE SYSTEM */
+// ================================
+// STORE ELEMENTS
+// ================================
 
 const mainPanel = document.getElementById("mainStorePanel");
 const reservedPanel = document.getElementById("reservedStorePanel");
@@ -12,12 +17,83 @@ let CMStorePages = {
   reserved: 1
 };
 
-// স্টোরের নাম
+// ================================
+// SAFE LEGACY MIGRATION
+// ================================
+
+function CMMigrateOldProducts() {
+  const KEY = "cm_products";
+  const BACKUP_KEY = "cm_products_backup_before_store_migration";
+
+  try {
+    const raw = localStorage.getItem(KEY);
+
+    if (!raw) return;
+
+    const products = JSON.parse(raw);
+
+    if (!Array.isArray(products)) {
+      console.error("Invalid product data.");
+      return;
+    }
+
+    // যেসব পণ্যের স্টোর নির্ধারিত নেই
+    const oldProducts = products.filter(product =>
+      product &&
+      typeof product === "object" &&
+      !product.storeLocation
+    );
+
+    if (oldProducts.length === 0) return;
+
+    // আগের ব্যাকআপ থাকলে সেটি কখনো overwrite হবে না
+    if (!localStorage.getItem(BACKUP_KEY)) {
+      localStorage.setItem(BACKUP_KEY, raw);
+    }
+
+    // শুধু storeLocation যোগ হবে
+    const updatedProducts = products.map(product => {
+      if (
+        product &&
+        typeof product === "object" &&
+        !product.storeLocation
+      ) {
+        return {
+          ...product,
+          storeLocation: "main"
+        };
+      }
+
+      return product;
+    });
+
+    localStorage.setItem(
+      KEY,
+      JSON.stringify(updatedProducts)
+    );
+
+    console.log(
+      oldProducts.length + " পুরোনো পণ্য মেইন স্টোরে যুক্ত হয়েছে।"
+    );
+
+  } catch (error) {
+    console.error("Migration Error:", error);
+    alert("পণ্য স্থানান্তরে সমস্যা হয়েছে। পুরোনো তথ্য পরিবর্তন করা হয়নি।");
+  }
+}
+
+// ================================
+// STORE NAME
+// ================================
+
 function CMStoreName(type) {
   return type === "main" ? "মেইন স্টোর" : "সংরক্ষিত স্টোর";
 }
 
-// পণ্য সংগ্রহ
+// ================================
+// GET PRODUCTS
+// ================================
+
 function CMGetStorageProducts() {
   try {
     const products = JSON.parse(
@@ -25,17 +101,22 @@ function CMGetStorageProducts() {
     );
 
     return Array.isArray(products) ? products : [];
+
   } catch (error) {
     console.error("Storage Read Error:", error);
     return [];
   }
 }
 
-// স্টকের পরিমাণ বের করা
+// ================================
+// PRODUCT QUANTITY
+// ================================
+
 function CMGetProductQuantity(product) {
   if (Array.isArray(product.batches)) {
     return product.batches.reduce(
-      (total, batch) => total + (Number(batch.qty) || 0),
+      (total, batch) =>
+        total + (Number(batch.qty) || 0),
       0
     );
   }
@@ -51,7 +132,10 @@ function CMGetProductQuantity(product) {
   return null;
 }
 
-// টাকা প্রদর্শন
+// ================================
+// MONEY FORMAT
+// ================================
+
 function CMFormatMoney(value) {
   if (value === undefined || value === null || value === "") {
     return "—";
@@ -64,14 +148,20 @@ function CMFormatMoney(value) {
   return "৳" + number.toLocaleString("en-IN");
 }
 
-// নিরাপদ টেক্সট তৈরি
+// ================================
+// TABLE CELL
+// ================================
+
 function CMCreateCell(value) {
   const td = document.createElement("td");
   td.textContent = value ?? "—";
   return td;
 }
 
-// স্টোরের চার্ট তৈরি
+// ================================
+// RENDER STORE
+// ================================
+
 function CMRenderStore(type) {
   const targetId =
     type === "main"
@@ -85,7 +175,7 @@ function CMRenderStore(type) {
   const products = CMGetStorageProducts();
 
   let filteredProducts = products.filter(product =>
-    product.storeLocation === type
+    product && product.storeLocation === type
   );
 
   const searchId =
@@ -140,7 +230,6 @@ function CMRenderStore(type) {
 
   container.replaceChildren();
 
-  // পণ্যের সংখ্যা
   const count = document.createElement("p");
   count.className = "storage-count";
   count.textContent =
@@ -150,14 +239,12 @@ function CMRenderStore(type) {
 
   container.appendChild(count);
 
-  // টেবিলের বাইরের স্ক্রল
   const wrapper = document.createElement("div");
   wrapper.className = "storage-table-wrapper";
 
   const table = document.createElement("table");
   table.className = "storage-table";
 
-  // চার্টের শিরোনাম
   const headers = [
     "ক্রমিক",
     "পণ্যের নাম",
@@ -182,7 +269,6 @@ function CMRenderStore(type) {
   thead.appendChild(headerRow);
   table.appendChild(thead);
 
-  // পণ্যের তথ্য
   const tbody = document.createElement("tbody");
 
   if (pageProducts.length === 0) {
@@ -202,10 +288,10 @@ function CMRenderStore(type) {
       const row = document.createElement("tr");
 
       const serial = startIndex + index + 1;
-
       const quantity = CMGetProductQuantity(product);
 
       const purchasePrice = Number(product.purchasePrice);
+
       const totalCost =
         quantity !== null &&
         Number.isFinite(purchasePrice) &&
@@ -243,7 +329,6 @@ function CMRenderStore(type) {
   wrapper.appendChild(table);
   container.appendChild(wrapper);
 
-  // পৃষ্ঠা পরিবর্তন
   const pagination = document.createElement("div");
   pagination.className = "storage-pagination";
 
@@ -266,41 +351,53 @@ function CMRenderStore(type) {
   });
 
   const pageInfo = document.createElement("span");
-  pageInfo.textContent =
-    currentPage + " / " + totalPages;
+  pageInfo.textContent = currentPage + " / " + totalPages;
 
   pagination.append(previous, pageInfo, next);
   container.appendChild(pagination);
 }
 
-// সব প্যানেল বন্ধ
+// ================================
+// CLOSE PANELS
+// ================================
+
 function CMClosePanels() {
-  mainPanel.hidden = true;
-  reservedPanel.hidden = true;
-  transferPanel.hidden = true;
+  if (mainPanel) mainPanel.hidden = true;
+  if (reservedPanel) reservedPanel.hidden = true;
+  if (transferPanel) transferPanel.hidden = true;
 }
 
-// স্টোর খোলা
+// ================================
+// OPEN STORE
+// ================================
+
 function CMOpenStore(type) {
   CMClosePanels();
 
-  if (type === "main") {
+  if (type === "main" && mainPanel) {
     mainPanel.hidden = false;
     CMStorePages.main = 1;
     CMRenderStore("main");
   }
 
-  if (type === "reserved") {
+  if (type === "reserved" && reservedPanel) {
     reservedPanel.hidden = false;
     CMStorePages.reserved = 1;
     CMRenderStore("reserved");
   }
 }
 
-// ট্রান্সফারের পণ্যের তালিকা
+// ================================
+// TRANSFER PRODUCT LIST
+// ================================
+
 function CMRefreshTransferProducts() {
-  const from = document.getElementById("transferFrom").value;
+  const fromElement = document.getElementById("transferFrom");
   const select = document.getElementById("transferProduct");
+
+  if (!fromElement || !select) return;
+
+  const from = fromElement.value;
 
   select.replaceChildren();
 
@@ -311,7 +408,7 @@ function CMRefreshTransferProducts() {
   select.appendChild(defaultOption);
 
   const products = CMGetStorageProducts().filter(
-    product => product.storeLocation === from
+    product => product && product.storeLocation === from
   );
 
   products.forEach(product => {
@@ -326,18 +423,28 @@ function CMRefreshTransferProducts() {
   });
 }
 
-// ট্রান্সফার প্যানেল
+// ================================
+// OPEN TRANSFER
+// ================================
+
 function CMOpenTransfer() {
   CMClosePanels();
 
+  if (!transferPanel) return;
+
   transferPanel.hidden = false;
 
-  document.getElementById("transferPreview").textContent = "";
+  const preview = document.getElementById("transferPreview");
+
+  if (preview) preview.textContent = "";
 
   CMRefreshTransferProducts();
 }
 
-// ট্রান্সফার খসড়া ভাউচার
+// ================================
+// TRANSFER DRAFT
+// ================================
+
 function CMPrepareTransfer() {
   const from = document.getElementById("transferFrom").value;
   const to = document.getElementById("transferTo").value;
@@ -349,20 +456,17 @@ function CMPrepareTransfer() {
   preview.replaceChildren();
 
   if (from === to) {
-    preview.textContent =
-      "একই স্টোরে হস্তান্তর করা যাবে না।";
+    preview.textContent = "একই স্টোরে হস্তান্তর করা যাবে না।";
     return;
   }
 
   if (!productId) {
-    preview.textContent =
-      "আগে একটি পণ্য নির্বাচন করুন।";
+    preview.textContent = "আগে একটি পণ্য নির্বাচন করুন।";
     return;
   }
 
   if (!Number.isInteger(qty) || qty <= 0) {
-    preview.textContent =
-      "সঠিক পণ্যের পরিমাণ লিখুন।";
+    preview.textContent = "সঠিক পণ্যের পরিমাণ লিখুন।";
     return;
   }
 
@@ -373,8 +477,7 @@ function CMPrepareTransfer() {
   );
 
   if (!product) {
-    preview.textContent =
-      "নির্বাচিত স্টোরে পণ্যটি পাওয়া যায়নি।";
+    preview.textContent = "নির্বাচিত স্টোরে পণ্যটি পাওয়া যায়নি।";
     return;
   }
 
@@ -399,11 +502,25 @@ function CMPrepareTransfer() {
   preview.appendChild(voucher);
 }
 
-// উৎস স্টোর পরিবর্তন হলে পণ্য তালিকা আপডেট
-document.getElementById("transferFrom").addEventListener(
-  "change",
-  CMRefreshTransferProducts
-);
+// ================================
+// TRANSFER EVENT
+// ================================
 
-// শুরুতে সব প্যানেল বন্ধ
+const transferFromElement = document.getElementById("transferFrom");
+
+if (transferFromElement) {
+  transferFromElement.addEventListener(
+    "change",
+    CMRefreshTransferProducts
+  );
+}
+
+// ================================
+// INITIALIZE
+// ================================
+
+// প্রথমে পুরোনো পণ্য মেইন স্টোরে যুক্ত হবে
+CMMigrateOldProducts();
+
+// তারপর প্যানেল বন্ধ হবে
 CMClosePanels();
