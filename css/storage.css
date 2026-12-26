@@ -1,1 +1,130 @@
 
+/* CASH MANAGER - STORAGE DESIGN */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f1f5fb;
+  color: #17345e;
+  font-family: Arial, "Hind Siliguri", sans-serif;
+}
+
+.topbar {
+  background: #073477;
+  color: white;
+  padding: 18px;
+  text-align: center;
+}
+
+.topbar h2 {
+  margin: 0 0 5px;
+}
+
+.topbar p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.storage-container {
+  padding: 16px;
+  max-width: 700px;
+  margin: auto;
+}
+
+.storage-container > h2 {
+  font-size: 20px;
+  margin-bottom: 18px;
+}
+
+.storage-menu {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 13px;
+}
+
+.storage-card {
+  display: block;
+  width: 100%;
+  min-height: 145px;
+  padding: 17px 10px;
+  border: 1px solid #dce5f1;
+  border-radius: 13px;
+  background: white;
+  color: #17345e;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 3px 9px rgba(0,0,0,.05);
+}
+
+.storage-card span {
+  font-size: 29px;
+}
+
+.storage-card h3 {
+  font-size: 16px;
+  margin: 10px 0 6px;
+}
+
+.storage-card p {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.storage-panel {
+  margin-top: 18px;
+  padding: 17px;
+  background: white;
+  border-radius: 13px;
+  border: 1px solid #dce5f1;
+}
+
+.storage-panel h2 {
+  font-size: 19px;
+}
+
+.storage-panel label {
+  display: block;
+  margin-top: 13px;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+.storage-panel input,
+.storage-panel select {
+  width: 100%;
+  padding: 12px;
+  margin-top: 7px;
+  border: 1px solid #ccd7e5;
+  border-radius: 8px;
+  background: white;
+  font-size: 15px;
+}
+
+.storage-panel button {
+  width: 100%;
+  padding: 12px;
+  margin-top: 14px;
+  border: none;
+  border-radius: 8px;
+  background: #073477;
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.storage-card:active,
+.storage-panel button:active {
+  opacity: .8;
+}
+
+@media (max-width: 360px) {
+  .storage-menu {
+    grid-template-columns: 1fr;
+  }
+}
