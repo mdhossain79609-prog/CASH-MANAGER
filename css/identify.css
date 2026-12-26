@@ -223,3 +223,69 @@ body {
     padding: 12px 5px;
   }
 }
+
+/* CASH MANAGER - Product Photo Preview */
+
+.photo-preview-box {
+  width: 100%;
+  margin: 14px 0;
+  padding: 12px;
+  box-sizing: border-box;
+  background: #17212b;
+  border: 1px solid #3b5265;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.preview-title {
+  margin: 0 0 12px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.captured-preview {
+  display: block;
+  width: 100%;
+  height: 280px;
+  object-fit: contain;
+  background-color: #263442;
+  background-image:
+    linear-gradient(45deg, #354555 25%, transparent 25%),
+    linear-gradient(-45deg, #354555 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #354555 75%),
+    linear-gradient(-45deg, transparent 75%, #354555 75%);
+  background-size: 20px 20px;
+  background-position:
+    0 0, 0 10px, 10px -10px, -10px 0;
+  border-radius: 10px;
+}
+
+.camera-status-box {
+  width: 100%;
+  margin: 12px 0;
+  padding: 10px;
+  box-sizing: border-box;
+  background: #17212b;
+  border-radius: 10px;
+}
+
+#cameraMessage {
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin: 0 0 8px;
+}
+
+#backgroundProgress {
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin-top: 8px;
+  accent-color: #08b9f1;
+}
+
+#backgroundProgress[hidden] {
+  display: none;
+}
