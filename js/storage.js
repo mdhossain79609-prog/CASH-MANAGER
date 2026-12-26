@@ -1,10 +1,14 @@
-/* CASH MANAGER - STORAGE SYSTEM
-   Safe Legacy Product Migration
-*/
 
-// ================================
-// STORE ELEMENTS
-// ================================
+/* =========================================
+   CASH MANAGER - TWO STORE SYSTEM
+   Safe Migration + FIFO Transfer
+========================================= */
+
+"use strict";
+
+const CM_PRODUCT_KEY = "cm_products";
+const CM_BACKUP_KEY = "cm_products_backup_before_store_migration";
+const CM_TRANSFER_KEY = "cm_transfers";
 
 const mainPanel = document.getElementById("mainStorePanel");
 const reservedPanel = document.getElementById("reservedStorePanel");
@@ -17,124 +21,280 @@ let CMStorePages = {
   reserved: 1
 };
 
-// ================================
-// SAFE LEGACY MIGRATION
-// ================================
+let CMTransferDraft = null;
 
-function CMMigrateOldProducts() {
-  const KEY = "cm_products";
-  const BACKUP_KEY = "cm_products_backup_before_store_migration";
+/* =========================================
+   BASIC HELPERS
+========================================= */
 
+function CMReadArray(key) {
   try {
-    const raw = localStorage.getItem(KEY);
-
-    if (!raw) return;
-
-    const products = JSON.parse(raw);
-
-    if (!Array.isArray(products)) {
-      console.error("Invalid product data.");
-      return;
-    }
-
-    // যেসব পণ্যের স্টোর নির্ধারিত নেই
-    const oldProducts = products.filter(product =>
-      product &&
-      typeof product === "object" &&
-      !product.storeLocation
-    );
-
-    if (oldProducts.length === 0) return;
-
-    // আগের ব্যাকআপ থাকলে সেটি কখনো overwrite হবে না
-    if (!localStorage.getItem(BACKUP_KEY)) {
-      localStorage.setItem(BACKUP_KEY, raw);
-    }
-
-    // শুধু storeLocation যোগ হবে
-    const updatedProducts = products.map(product => {
-      if (
-        product &&
-        typeof product === "object" &&
-        !product.storeLocation
-      ) {
-        return {
-          ...product,
-          storeLocation: "main"
-        };
-      }
-
-      return product;
-    });
-
-    localStorage.setItem(
-      KEY,
-      JSON.stringify(updatedProducts)
-    );
-
-    console.log(
-      oldProducts.length + " পুরোনো পণ্য মেইন স্টোরে যুক্ত হয়েছে।"
-    );
-
+    const value = JSON.parse(localStorage.getItem(key) || "[]");
+    return Array.isArray(value) ? value : [];
   } catch (error) {
-    console.error("Migration Error:", error);
-    alert("পণ্য স্থানান্তরে সমস্যা হয়েছে। পুরোনো তথ্য পরিবর্তন করা হয়নি।");
+    console.error("Read Error:", key, error);
+    return [];
   }
 }
 
-// ================================
-// STORE NAME
-// ================================
+function CMSaveArray(key, data) {
+  try {
+    localStorage.setItem(key, JSON.stringify(data));
+    return true;
+  } catch (error) {
+    console.error("Save Error:", key, error);
+    alert("ডিভাইসের স্টোরেজে তথ্য সংরক্ষণ করা যায়নি।");
+    return false;
+  }
+}
+
+function CMMakeId(prefix) {
+  return prefix + "-" + Date.now() + "-" +
+    Math.random().toString(36).slice(2, 8);
+}
+
+function CMNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
 
 function CMStoreName(type) {
   return type === "main" ? "মেইন স্টোর" : "সংরক্ষিত স্টোর";
 }
 
-// ================================
-// GET PRODUCTS
-// ================================
+/* =========================================
+   BACKUP
+========================================= */
+
+function CMCreateBackup() {
+  const raw = localStorage.getItem(CM_PRODUCT_KEY);
+
+  if (!raw) return true;
+
+  if (!localStorage.getItem(CM_BACKUP_KEY)) {
+    try {
+      localStorage.setItem(CM_BACKUP_KEY, raw);
+    } catch (error) {
+      alert("পুরোনো পণ্যের ব্যাকআপ তৈরি করা যায়নি।");
+      console.error(error);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/* =========================================
+   BATCH CONVERSION
+========================================= */
+
+function CMConvertOldBatch(batch) {
+  const quantity =
+    batch.qty !== undefined
+      ? CMNumber(batch.qty)
+      : batch.remaining !== undefined
+        ? CMNumber(batch.remaining)
+        : batch.quantity !== undefined
+          ? CMNumber(batch.quantity)
+          : 0;
+
+  const cost =
+    batch.cost !== undefined
+      ? CMNumber(batch.cost)
+      : CMNumber(batch.purchasePrice);
+
+  return {
+    ...batch,
+
+    batchId: batch.batchId || CMMakeId("BATCH"),
+
+    qty: Math.max(0, quantity),
+    cost: Math.max(0, cost),
+
+    date: batch.date || "",
+    supplier: batch.supplier || "",
+
+    purchaseId: batch.purchaseId || "",
+    createdAt: batch.createdAt || ""
+  };
+}
+
+/* =========================================
+   SAFE STORE MIGRATION
+========================================= */
+
+function CMMigrateStoreData() {
+  const products = CMReadArray(CM_PRODUCT_KEY);
+
+  if (!products.length) return true;
+
+  if (!CMCreateBackup()) return false;
+
+  let changed = false;
+
+  for (const product of products) {
+    if (!product || typeof product !== "object") continue;
+
+    /*
+      আগে থেকেই নতুন কাঠামো থাকলে
+      সেটি আবার মাইগ্রেট হবে না।
+    */
+
+    if (
+      product.storeStocks &&
+      product.storeStocks.main &&
+      product.storeStocks.reserved
+    ) {
+      continue;
+    }
+
+    const location =
+      product.storeLocation === "reserved"
+        ? "reserved"
+        : "main";
+
+    const oldBatches = Array.isArray(product.batches)
+      ? product.batches
+      : [];
+
+    const convertedBatches = oldBatches
+      .map(CMConvertOldBatch)
+      .filter(batch => batch.qty > 0);
+
+    const possibleFields = [
+      "currentStock",
+      "openingStock",
+      "stockQty",
+      "stock",
+      "quantity"
+    ];
+
+    let oldQty = 0;
+
+    if (!oldBatches.length) {
+      for (const key of possibleFields) {
+        const value = product[key];
+
+        if (
+          value !== undefined &&
+          value !== null &&
+          value !== "" &&
+          Number.isFinite(Number(value)) &&
+          Number(value) > 0
+        ) {
+          oldQty = Number(value);
+          break;
+        }
+      }
+    }
+
+    if (oldQty > 0) {
+      convertedBatches.push({
+        batchId: CMMakeId("OPENING"),
+        qty: oldQty,
+        cost: Math.max(0, CMNumber(product.purchasePrice)),
+        date: new Date().toISOString().slice(0, 10),
+        supplier: "আগের স্টক",
+        opening: true,
+        createdAt: new Date().toISOString()
+      });
+    }
+
+    const oldHistory = Array.isArray(product.stockHistory)
+      ? product.stockHistory
+      : [];
+
+    product.storeStocks = {
+      main: {
+        batches: location === "main" ? convertedBatches : [],
+        stockHistory: location === "main" ? [...oldHistory] : []
+      },
+
+      reserved: {
+        batches: location === "reserved" ? convertedBatches : [],
+        stockHistory: location === "reserved" ? [...oldHistory] : []
+      }
+    };
+
+    product.storeMigrationVersion = 1;
+    product.storeMigrationDate = new Date().toISOString();
+
+    changed = true;
+  }
+
+  if (changed) {
+    return CMSaveArray(CM_PRODUCT_KEY, products);
+  }
+
+  return true;
+}
+
+/* =========================================
+   PRODUCT DATA
+========================================= */
 
 function CMGetStorageProducts() {
-  try {
-    const products = JSON.parse(
-      localStorage.getItem("cm_products") || "[]"
-    );
-
-    return Array.isArray(products) ? products : [];
-
-  } catch (error) {
-    console.error("Storage Read Error:", error);
-    return [];
-  }
+  return CMReadArray(CM_PRODUCT_KEY);
 }
 
-// ================================
-// PRODUCT QUANTITY
-// ================================
-
-function CMGetProductQuantity(product) {
-  if (Array.isArray(product.batches)) {
-    return product.batches.reduce(
-      (total, batch) =>
-        total + (Number(batch.qty) || 0),
-      0
-    );
+function CMGetStoreData(product, type) {
+  if (!product.storeStocks) {
+    return { batches: [], stockHistory: [] };
   }
 
-  if (product.stockQty !== undefined) {
-    return Number(product.stockQty) || 0;
+  if (!product.storeStocks[type]) {
+    product.storeStocks[type] = {
+      batches: [],
+      stockHistory: []
+    };
   }
 
-  if (product.quantity !== undefined) {
-    return Number(product.quantity) || 0;
+  const store = product.storeStocks[type];
+
+  if (!Array.isArray(store.batches)) store.batches = [];
+  if (!Array.isArray(store.stockHistory)) {
+    store.stockHistory = [];
   }
 
-  return null;
+  return store;
 }
 
-// ================================
-// MONEY FORMAT
-// ================================
+function CMGetProductQuantity(product, type) {
+  const store = CMGetStoreData(product, type);
+
+  return store.batches.reduce(
+    (total, batch) =>
+      total + Math.max(0, CMNumber(batch.qty)),
+    0
+  );
+}
+
+function CMGetAverageCost(product, type) {
+  const store = CMGetStoreData(product, type);
+
+  const validBatches = store.batches.filter(
+    batch => CMNumber(batch.qty) > 0
+  );
+
+  const quantity = validBatches.reduce(
+    (sum, batch) => sum + CMNumber(batch.qty),
+    0
+  );
+
+  if (!quantity) return 0;
+
+  const totalCost = validBatches.reduce(
+    (sum, batch) =>
+      sum + CMNumber(batch.qty) * CMNumber(batch.cost),
+    0
+  );
+
+  return totalCost / quantity;
+}
+
+/* =========================================
+   MONEY FORMAT
+========================================= */
 
 function CMFormatMoney(value) {
   if (value === undefined || value === null || value === "") {
@@ -148,25 +308,20 @@ function CMFormatMoney(value) {
   return "৳" + number.toLocaleString("en-IN");
 }
 
-// ================================
-// TABLE CELL
-// ================================
-
 function CMCreateCell(value) {
   const td = document.createElement("td");
   td.textContent = value ?? "—";
   return td;
 }
 
-// ================================
-// RENDER STORE
-// ================================
+/* =========================================
+   RENDER STORE
+========================================= */
 
 function CMRenderStore(type) {
-  const targetId =
-    type === "main"
-      ? "mainStoreProducts"
-      : "reservedStoreProducts";
+  const targetId = type === "main"
+    ? "mainStoreProducts"
+    : "reservedStoreProducts";
 
   const container = document.getElementById(targetId);
 
@@ -174,14 +329,15 @@ function CMRenderStore(type) {
 
   const products = CMGetStorageProducts();
 
-  let filteredProducts = products.filter(product =>
-    product && product.storeLocation === type
-  );
+  let filteredProducts = products.filter(product => {
+    if (!product || !product.storeStocks) return false;
 
-  const searchId =
-    type === "main"
-      ? "mainStoreSearch"
-      : "reservedStoreSearch";
+    return CMGetProductQuantity(product, type) > 0;
+  });
+
+  const searchId = type === "main"
+    ? "mainStoreSearch"
+    : "reservedStoreSearch";
 
   const searchInput = document.getElementById(searchId);
 
@@ -220,7 +376,6 @@ function CMRenderStore(type) {
   );
 
   const currentPage = CMStorePages[type];
-
   const startIndex = (currentPage - 1) * CM_PAGE_SIZE;
 
   const pageProducts = filteredProducts.slice(
@@ -248,12 +403,13 @@ function CMRenderStore(type) {
   const headers = [
     "ক্রমিক",
     "পণ্যের নাম",
+    "Product ID",
     "সাইজ",
     "পরিমাণ",
-    "কোম্পানির নাম",
-    "ক্রয় মূল্য",
+    "কোম্পানি",
+    "গড় ক্রয়মূল্য",
+    "মোট ক্রয়মূল্য",
     "বিক্রয় মূল্য",
-    "মোট ক্রয় মূল্য",
     "মন্তব্য"
   ];
 
@@ -271,14 +427,14 @@ function CMRenderStore(type) {
 
   const tbody = document.createElement("tbody");
 
-  if (pageProducts.length === 0) {
+  if (!pageProducts.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
 
     cell.colSpan = headers.length;
     cell.textContent = searchText
       ? "কোনো পণ্য পাওয়া যায়নি।"
-      : "এই স্টোরে এখনো কোনো পণ্য নিবন্ধিত হয়নি।";
+      : "এই স্টোরে এখনো কোনো স্টক নেই।";
 
     row.appendChild(cell);
     tbody.appendChild(row);
@@ -287,33 +443,19 @@ function CMRenderStore(type) {
     pageProducts.forEach((product, index) => {
       const row = document.createElement("tr");
 
-      const serial = startIndex + index + 1;
-      const quantity = CMGetProductQuantity(product);
-
-      const purchasePrice = Number(product.purchasePrice);
-
-      const totalCost =
-        quantity !== null &&
-        Number.isFinite(purchasePrice) &&
-        product.purchasePrice !== ""
-          ? CMFormatMoney(quantity * purchasePrice)
-          : "—";
-
-      const quantityText =
-        quantity === null
-          ? "স্টক যোগ হয়নি"
-          : quantity.toLocaleString("en-IN") +
-            " " + (product.unit || "");
+      const quantity = CMGetProductQuantity(product, type);
+      const averageCost = CMGetAverageCost(product, type);
 
       const values = [
-        serial,
+        startIndex + index + 1,
         product.name || "—",
+        product.productId || "—",
         product.weight || "—",
-        quantityText,
+        quantity + " " + (product.unit || ""),
         product.company || "—",
-        CMFormatMoney(product.purchasePrice),
+        CMFormatMoney(averageCost),
+        CMFormatMoney(quantity * averageCost),
         CMFormatMoney(product.salePrice),
-        totalCost,
         product.description || "—"
       ];
 
@@ -357,19 +499,17 @@ function CMRenderStore(type) {
   container.appendChild(pagination);
 }
 
-// ================================
-// CLOSE PANELS
-// ================================
+/* =========================================
+   PANELS
+========================================= */
 
 function CMClosePanels() {
   if (mainPanel) mainPanel.hidden = true;
   if (reservedPanel) reservedPanel.hidden = true;
   if (transferPanel) transferPanel.hidden = true;
-}
 
-// ================================
-// OPEN STORE
-// ================================
+  CMTransferDraft = null;
+}
 
 function CMOpenStore(type) {
   CMClosePanels();
@@ -387,9 +527,9 @@ function CMOpenStore(type) {
   }
 }
 
-// ================================
-// TRANSFER PRODUCT LIST
-// ================================
+/* =========================================
+   TRANSFER PRODUCT LIST
+========================================= */
 
 function CMRefreshTransferProducts() {
   const fromElement = document.getElementById("transferFrom");
@@ -404,11 +544,13 @@ function CMRefreshTransferProducts() {
   const defaultOption = document.createElement("option");
   defaultOption.value = "";
   defaultOption.textContent = "পণ্য নির্বাচন করুন";
-
   select.appendChild(defaultOption);
 
   const products = CMGetStorageProducts().filter(
-    product => product && product.storeLocation === from
+    product =>
+      product &&
+      product.storeStocks &&
+      CMGetProductQuantity(product, from) > 0
   );
 
   products.forEach(product => {
@@ -417,15 +559,16 @@ function CMRefreshTransferProducts() {
     option.value = product.productId;
     option.textContent =
       (product.name || "নাম নেই") +
-      " (" + (product.productId || "ID নেই") + ")";
+      " — স্টক: " +
+      CMGetProductQuantity(product, from);
 
     select.appendChild(option);
   });
 }
 
-// ================================
-// OPEN TRANSFER
-// ================================
+/* =========================================
+   OPEN TRANSFER
+========================================= */
 
 function CMOpenTransfer() {
   CMClosePanels();
@@ -436,24 +579,34 @@ function CMOpenTransfer() {
 
   const preview = document.getElementById("transferPreview");
 
-  if (preview) preview.textContent = "";
+  if (preview) preview.replaceChildren();
 
+  CMTransferDraft = null;
   CMRefreshTransferProducts();
 }
 
-// ================================
-// TRANSFER DRAFT
-// ================================
+/* =========================================
+   TRANSFER DRAFT
+========================================= */
 
 function CMPrepareTransfer() {
-  const from = document.getElementById("transferFrom").value;
-  const to = document.getElementById("transferTo").value;
-  const productId = document.getElementById("transferProduct").value;
-  const qty = Number(document.getElementById("transferQty").value);
+  const from = document.getElementById("transferFrom")?.value;
+  const to = document.getElementById("transferTo")?.value;
+  const productId = document.getElementById("transferProduct")?.value;
+  const qty = Number(document.getElementById("transferQty")?.value);
 
   const preview = document.getElementById("transferPreview");
 
+  if (!preview) return;
+
   preview.replaceChildren();
+  CMTransferDraft = null;
+
+  if (!["main", "reserved"].includes(from) ||
+      !["main", "reserved"].includes(to)) {
+    preview.textContent = "স্টোর নির্বাচন সঠিক নয়।";
+    return;
+  }
 
   if (from === to) {
     preview.textContent = "একই স্টোরে হস্তান্তর করা যাবে না।";
@@ -465,21 +618,72 @@ function CMPrepareTransfer() {
     return;
   }
 
-  if (!Number.isInteger(qty) || qty <= 0) {
-    preview.textContent = "সঠিক পণ্যের পরিমাণ লিখুন।";
+  if (!Number.isFinite(qty) || qty <= 0) {
+    preview.textContent = "সঠিক পরিমাণ লিখুন।";
     return;
   }
 
-  const product = CMGetStorageProducts().find(
-    item =>
-      item.productId === productId &&
-      item.storeLocation === from
+  const products = CMGetStorageProducts();
+
+  const product = products.find(
+    item => String(item.productId) === String(productId)
   );
 
-  if (!product) {
-    preview.textContent = "নির্বাচিত স্টোরে পণ্যটি পাওয়া যায়নি।";
+  if (!product || !product.storeStocks) {
+    preview.textContent = "পণ্যটি পাওয়া যায়নি।";
     return;
   }
+
+  const source = CMGetStoreData(product, from);
+  const available = CMGetProductQuantity(product, from);
+
+  if (qty > available) {
+    preview.textContent =
+      "পর্যাপ্ত স্টক নেই। বর্তমান স্টক: " + available;
+    return;
+  }
+
+  const allocations = [];
+  let remaining = qty;
+
+  const batches = source.batches
+    .filter(batch => CMNumber(batch.qty) > 0)
+    .slice()
+    .sort((a, b) =>
+      String(a.date || "").localeCompare(String(b.date || ""))
+    );
+
+  for (const batch of batches) {
+    if (remaining <= 0) break;
+
+    const take = Math.min(CMNumber(batch.qty), remaining);
+
+    allocations.push({
+      batchId: batch.batchId,
+      qty: take,
+      cost: CMNumber(batch.cost),
+      date: batch.date || "",
+      supplier: batch.supplier || "",
+      purchaseId: batch.purchaseId || ""
+    });
+
+    remaining -= take;
+  }
+
+  if (remaining > 0) {
+    preview.textContent = "স্টক হিসাব মিলছে না।";
+    return;
+  }
+
+  CMTransferDraft = {
+    id: CMMakeId("TRF"),
+    productId,
+    from,
+    to,
+    qty,
+    allocations,
+    createdAt: new Date().toISOString()
+  };
 
   const voucher = document.createElement("div");
   voucher.className = "transfer-voucher";
@@ -489,38 +693,247 @@ function CMPrepareTransfer() {
 
   const details = document.createElement("p");
   details.textContent =
-    "পণ্য: " + product.name +
+    "ভাউচার: " + CMTransferDraft.id +
+    "\nপণ্য: " + (product.name || "") +
     "\nযেখান থেকে: " + CMStoreName(from) +
     "\nযেখানে: " + CMStoreName(to) +
-    "\nপরিমাণ: " + qty + " " + (product.unit || "");
+    "\nপরিমাণ: " + qty + " " + (product.unit || "") +
+    "\nবর্তমান স্টক: " + available;
 
   const warning = document.createElement("p");
   warning.textContent =
-    "এটি শুধু পরীক্ষামূলক খসড়া। এখনো কোনো স্টক পরিবর্তন হয়নি।";
+    "নিশ্চিত করার আগে কোনো স্টক পরিবর্তন হবে না।";
 
-  voucher.append(title, details, warning);
+  const confirmButton = document.createElement("button");
+  confirmButton.type = "button";
+  confirmButton.textContent = "হস্তান্তর নিশ্চিত করুন";
+
+  confirmButton.addEventListener("click", () => {
+    CMConfirmTransfer();
+  });
+
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.textContent = "খসড়া বাতিল";
+
+  cancelButton.addEventListener("click", () => {
+    CMTransferDraft = null;
+    preview.replaceChildren();
+  });
+
+  voucher.append(
+    title,
+    details,
+    warning,
+    confirmButton,
+    cancelButton
+  );
+
   preview.appendChild(voucher);
 }
 
-// ================================
-// TRANSFER EVENT
-// ================================
+/* =========================================
+   CONFIRM TRANSFER
+========================================= */
 
-const transferFromElement = document.getElementById("transferFrom");
+function CMConfirmTransfer() {
+  if (!CMTransferDraft) {
+    alert("কোনো সক্রিয় ট্রান্সফার ভাউচার নেই।");
+    return;
+  }
+
+  const draft = CMTransferDraft;
+
+  if (!confirm(
+    "এই ট্রান্সফার নিশ্চিত করবেন?\n\n" +
+    CMStoreName(draft.from) + " → " +
+    CMStoreName(draft.to) +
+    "\nপরিমাণ: " + draft.qty
+  )) {
+    return;
+  }
+
+  const products = CMGetStorageProducts();
+  const transfers = CMReadArray(CM_TRANSFER_KEY);
+
+  if (transfers.some(item => item.id === draft.id)) {
+    alert("এই ভাউচার ইতিমধ্যে প্রক্রিয়া করা হয়েছে।");
+    CMTransferDraft = null;
+    return;
+  }
+
+  const product = products.find(
+    item => String(item.productId) === String(draft.productId)
+  );
+
+  if (!product) {
+    alert("পণ্যটি আর পাওয়া যাচ্ছে না।");
+    return;
+  }
+
+  const source = CMGetStoreData(product, draft.from);
+  const destination = CMGetStoreData(product, draft.to);
+
+  const available = CMGetProductQuantity(product, draft.from);
+
+  if (available < draft.qty) {
+    alert("স্টক পরিবর্তিত হয়েছে। নতুন করে ভাউচার তৈরি করুন।");
+    CMTransferDraft = null;
+    return;
+  }
+
+  const oldProducts = JSON.stringify(products);
+  const oldTransfers = JSON.stringify(transfers);
+
+  try {
+    for (const allocation of draft.allocations) {
+      const batch = source.batches.find(
+        item => String(item.batchId) === String(allocation.batchId)
+      );
+
+      if (!batch || CMNumber(batch.qty) < allocation.qty) {
+        throw new Error("ব্যাচের স্টক পরিবর্তিত হয়েছে।");
+      }
+    }
+
+    for (const allocation of draft.allocations) {
+      const batch = source.batches.find(
+        item => String(item.batchId) === String(allocation.batchId)
+      );
+
+      batch.qty = CMNumber(batch.qty) - allocation.qty;
+
+      const newBatch = {
+        batchId: CMMakeId("TRANSFER"),
+        sourceBatchId: allocation.batchId,
+        qty: allocation.qty,
+        cost: allocation.cost,
+        date: allocation.date,
+        supplier: allocation.supplier,
+        purchaseId: allocation.purchaseId,
+        transferId: draft.id,
+        createdAt: new Date().toISOString()
+      };
+
+      destination.batches.push(newBatch);
+    }
+
+    source.batches = source.batches.filter(
+      batch => CMNumber(batch.qty) > 0
+    );
+
+    const transferDate = new Date().toISOString();
+
+    source.stockHistory.push({
+      type: "transfer_out",
+      transferId: draft.id,
+      qty: draft.qty,
+      to: draft.to,
+      date: transferDate,
+      note: "স্টক অন্য স্টোরে পাঠানো হয়েছে"
+    });
+
+    destination.stockHistory.push({
+      type: "transfer_in",
+      transferId: draft.id,
+      qty: draft.qty,
+      from: draft.from,
+      date: transferDate,
+      note: "অন্য স্টোর থেকে স্টক গ্রহণ"
+    });
+
+    const record = {
+      ...draft,
+      status: "completed",
+      completedAt: transferDate
+    };
+
+    transfers.unshift(record);
+
+    /*
+      দুইটি ডেটাসেটই সংরক্ষণ করতে হবে।
+      দ্বিতীয় সংরক্ষণ ব্যর্থ হলে প্রথমটি rollback হবে।
+    */
+
+    if (!CMSaveArray(CM_PRODUCT_KEY, products)) {
+      throw new Error("পণ্যের স্টক সংরক্ষণ হয়নি।");
+    }
+
+    if (!CMSaveArray(CM_TRANSFER_KEY, transfers)) {
+      throw new Error("ট্রান্সফার রেকর্ড সংরক্ষণ হয়নি।");
+    }
+
+    CMTransferDraft = null;
+
+    alert("হস্তান্তর সফলভাবে সম্পন্ন হয়েছে।");
+
+    CMRefreshTransferProducts();
+    CMRenderStore("main");
+    CMRenderStore("reserved");
+
+    const preview = document.getElementById("transferPreview");
+    if (preview) preview.replaceChildren();
+
+    document.getElementById("transferQty").value = "";
+
+  } catch (error) {
+    try {
+      localStorage.setItem(CM_PRODUCT_KEY, oldProducts);
+      localStorage.setItem(CM_TRANSFER_KEY, oldTransfers);
+    } catch (restoreError) {
+      console.error("Rollback Error:", restoreError);
+    }
+
+    alert("ট্রান্সফার সম্পন্ন হয়নি: " + error.message);
+  }
+}
+
+/* =========================================
+   EVENTS
+========================================= */
+
+const transferFromElement =
+  document.getElementById("transferFrom");
 
 if (transferFromElement) {
   transferFromElement.addEventListener(
     "change",
-    CMRefreshTransferProducts
+    () => {
+      CMTransferDraft = null;
+
+      const preview = document.getElementById("transferPreview");
+      if (preview) preview.replaceChildren();
+
+      CMRefreshTransferProducts();
+    }
   );
 }
 
-// ================================
-// INITIALIZE
-// ================================
+const transferToElement =
+  document.getElementById("transferTo");
 
-// প্রথমে পুরোনো পণ্য মেইন স্টোরে যুক্ত হবে
-CMMigrateOldProducts();
+if (transferToElement) {
+  transferToElement.addEventListener("change", () => {
+    CMTransferDraft = null;
 
-// তারপর প্যানেল বন্ধ হবে
+    const preview = document.getElementById("transferPreview");
+    if (preview) preview.replaceChildren();
+  });
+}
+
+/* =========================================
+   INITIALIZE
+========================================= */
+
+const migrationSuccess = CMMigrateStoreData();
+
 CMClosePanels();
+
+if (!migrationSuccess) {
+  alert(
+    "স্টোর মাইগ্রেশন সম্পন্ন হয়নি। " +
+    "পুরোনো তথ্য সংরক্ষিত আছে।"
+  );
+}
+
+console.log("CASH MANAGER Two Store System Loaded");
