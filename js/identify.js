@@ -9,6 +9,9 @@ const cameraMessage = document.getElementById("cameraMessage");
 const productFormPanel = document.getElementById("productFormPanel");
 const productForm = document.getElementById("productForm");
 
+const progressBar = document.getElementById("backgroundProgress");
+const previewBox = document.getElementById("photoPreviewBox");
+
 let capturedPhotoUrl = null;
 let capturedPhotoData = "";
 let savingProduct = false;
@@ -26,12 +29,16 @@ function showMessage(message) {
   });
 }
 
-/* Open camera */
+/* Open Camera */
 function openCamera() {
   cameraPanel.hidden = false;
   productFormPanel.hidden = true;
+
   capturedImage.hidden = true;
   cameraVideo.hidden = false;
+
+  if (previewBox) previewBox.hidden = true;
+  if (progressBar) progressBar.hidden = true;
 
   cameraMessage.textContent = "ক্যামেরা চালু হচ্ছে...";
 
@@ -53,7 +60,7 @@ function openCamera() {
     });
 }
 
-/* Close camera */
+/* Close Camera */
 function closeCamera() {
   if (window.CMCamera) {
     window.CMCamera.stop();
@@ -63,9 +70,12 @@ function closeCamera() {
   cameraVideo.hidden = false;
   capturedImage.hidden = true;
   productFormPanel.hidden = true;
+
+  if (previewBox) previewBox.hidden = true;
+  if (progressBar) progressBar.hidden = true;
 }
 
-/* Resize and prepare photo */
+/* Resize and prepare original photo */
 async function preparePhoto(blob) {
   const bitmap = await createImageBitmap(blob);
 
@@ -111,10 +121,8 @@ async function preparePhoto(blob) {
   });
 }
 
-/* Convert image to transparent PNG */
-
+/* Prepare transparent PNG */
 async function prepareTransparentPNG(blob) {
-
   const bitmap = await createImageBitmap(blob);
 
   const maxSize = 900;
@@ -150,25 +158,19 @@ async function prepareTransparentPNG(blob) {
   bitmap.close();
 
   return await new Promise((resolve, reject) => {
-
-    canvas.toBlob(blob => {
-
-      if (blob) {
-        resolve(blob);
+    canvas.toBlob(blobResult => {
+      if (blobResult) {
+        resolve(blobResult);
       } else {
         reject(new Error("PNG তৈরি হয়নি"));
       }
-
     }, "image/png");
   });
 }
 
-/* Convert Blob to Data URL */
-
+/* Blob to Data URL */
 function blobToDataURL(blob) {
-
   return new Promise((resolve, reject) => {
-
     const reader = new FileReader();
 
     reader.onload = () => resolve(reader.result);
@@ -180,13 +182,35 @@ function blobToDataURL(blob) {
   });
 }
 
+/* Show selected photo */
+function showPhotoPreview(blob) {
+  if (capturedPhotoUrl) {
+    URL.revokeObjectURL(capturedPhotoUrl);
+  }
+
+  capturedPhotoUrl = URL.createObjectURL(blob);
+
+  capturedImage.src = capturedPhotoUrl;
+  capturedImage.hidden = false;
+
+  if (previewBox) {
+    previewBox.hidden = false;
+  }
+
+  cameraVideo.hidden = true;
+}
 
 /* Capture Photo + Remove Background */
-
 document.getElementById("captureBtn")
   .addEventListener("click", async () => {
 
+    const captureBtn = document.getElementById("captureBtn");
+    const retakeBtn = document.getElementById("retakeBtn");
+
     try {
+      captureBtn.disabled = true;
+
+      cameraMessage.textContent = "ছবি তোলা হচ্ছে...";
 
       const originalPhoto =
         await window.CMCamera.capture(cameraVideo);
@@ -195,7 +219,6 @@ document.getElementById("captureBtn")
         throw new Error("ছবি তৈরি করা যায়নি");
       }
 
-      // Keep original photo as safe backup
       const originalData =
         await preparePhoto(originalPhoto);
 
@@ -203,14 +226,23 @@ document.getElementById("captureBtn")
         throw new Error("মূল ছবি প্রস্তুত হয়নি");
       }
 
-      // Default: original photo
+      // Original photo remains the fallback
       capturedPhotoData = originalData;
 
+      // Show original preview immediately
+      showPhotoPreview(originalPhoto);
+
+      productFormPanel.hidden = true;
+
+      if (progressBar) {
+        progressBar.hidden = false;
+        progressBar.value = 0;
+      }
+
       cameraMessage.textContent =
-        "AI ব্যাকগ্রাউন্ড সরাচ্ছে...";
+        "ছবি নির্বাচন হয়েছে। AI ব্যাকগ্রাউন্ড সরাচ্ছে...";
 
       try {
-
         if (!window.CMBackgroundRemover) {
           throw new Error("Background AI পাওয়া যায়নি");
         }
@@ -220,55 +252,60 @@ document.getElementById("captureBtn")
             originalPhoto,
             progress => {
 
+              if (progressBar) {
+                progressBar.value = progress.percent || 0;
+              }
+
               cameraMessage.textContent =
                 "ব্যাকগ্রাউন্ড সরানো হচ্ছে... " +
-                progress.percent + "%";
+                (progress.percent || 0) + "%";
             }
           );
 
         const pngBlob =
           await prepareTransparentPNG(transparentBlob);
 
-        capturedPhotoData =
+        const pngData =
           await blobToDataURL(pngBlob);
 
-        if (capturedPhotoUrl) {
-          URL.revokeObjectURL(capturedPhotoUrl);
+        // Replace original preview with transparent PNG
+        showPhotoPreview(pngBlob);
+
+        capturedPhotoData = pngData;
+
+        if (progressBar) {
+          progressBar.value = 100;
         }
 
-        capturedPhotoUrl =
-          URL.createObjectURL(pngBlob);
-
         cameraMessage.textContent =
-          "ব্যাকগ্রাউন্ড সরানো হয়েছে। PNG প্রস্তুত!";
+          "ব্যাকগ্রাউন্ড সরানো সম্পন্ন! স্বচ্ছ PNG প্রস্তুত।";
 
       } catch (aiError) {
-
         console.error("Background Removal Error:", aiError);
 
         cameraMessage.textContent =
-          "ব্যাকগ্রাউন্ড সরানো যায়নি। মূল ছবি ব্যবহার হবে।";
+          "AI ব্যাকগ্রাউন্ড সরাতে পারেনি। মূল ছবি ব্যবহার হবে।";
       }
 
-      capturedImage.src = capturedPhotoUrl;
-
-      capturedImage.hidden = false;
-      cameraVideo.hidden = true;
+      if (progressBar) {
+        progressBar.hidden = true;
+      }
 
       productFormPanel.hidden = false;
-
-      document.getElementById("retakeBtn").hidden = false;
+      retakeBtn.hidden = false;
 
     } catch (error) {
-
       cameraMessage.textContent =
         "সমস্যা: " + error.message;
 
       console.error(error);
+
+    } finally {
+      captureBtn.disabled = false;
     }
   });
 
-/* Retake photo */
+/* Retake Photo */
 document.getElementById("retakeBtn")
   .addEventListener("click", () => {
 
@@ -284,7 +321,7 @@ document.getElementById("retakeBtn")
     openCamera();
   });
 
-/* Camera controls */
+/* Camera Controls */
 document.getElementById("closeCamera")
   .addEventListener("click", closeCamera);
 
@@ -297,7 +334,7 @@ function createProductId() {
     Math.floor(1000 + Math.random() * 9000);
 }
 
-/* Load saved products */
+/* Load Saved Products */
 function getProducts() {
   try {
     return JSON.parse(
@@ -308,7 +345,7 @@ function getProducts() {
   }
 }
 
-/* Create AI Embedding from product photo */
+/* Create AI Embedding */
 async function createProductEmbedding(photoData) {
   if (!photoData || !window.CMImageAI) {
     return null;
@@ -331,7 +368,8 @@ async function createProductEmbedding(photoData) {
     image.src = photoData;
   });
 
-  const embedding = window.CMImageAI.getEmbedding(image);
+  const embedding =
+    window.CMImageAI.getEmbedding(image);
 
   if (!Array.isArray(embedding) || !embedding.length) {
     return null;
@@ -389,7 +427,6 @@ productForm.addEventListener("submit", async function(event) {
   }
 
   try {
-    /* Generate AI features if photo exists */
     if (product.photo) {
       cameraMessage.textContent =
         "AI পণ্যের ছবি বিশ্লেষণ করছে...";
@@ -459,7 +496,7 @@ productForm.addEventListener("submit", async function(event) {
   }
 });
 
-/* Identification buttons */
+/* Identification Buttons */
 document.querySelectorAll("[data-action]").forEach(button => {
 
   button.addEventListener("click", () => {
@@ -481,6 +518,9 @@ document.querySelectorAll("[data-action]").forEach(button => {
 
         capturedImage.hidden = true;
         cameraVideo.hidden = true;
+
+        if (previewBox) previewBox.hidden = true;
+        if (progressBar) progressBar.hidden = true;
 
         productFormPanel.hidden = false;
         cameraPanel.hidden = false;
@@ -526,7 +566,7 @@ document.querySelectorAll("[data-action]").forEach(button => {
   });
 });
 
-/* Clean up */
+/* Clean Up */
 window.addEventListener("pagehide", () => {
 
   if (window.CMCamera) {
@@ -538,8 +578,7 @@ window.addEventListener("pagehide", () => {
   }
 });
 
-/* Generate AI data for older saved products */
-
+/* Generate AI Data for Older Products */
 window.CMUpdateOldProductAI = async function() {
   const button = document.getElementById("updateOldAIButton");
 
@@ -549,6 +588,10 @@ window.CMUpdateOldProductAI = async function() {
   }
 
   try {
+    if (!window.CMImageAI) {
+      throw new Error("CMImageAI পাওয়া যায়নি");
+    }
+
     const ready = await window.CMImageAI.load();
 
     if (!ready) {
@@ -602,3 +645,5 @@ window.CMUpdateOldProductAI = async function() {
     }
   }
 };
+
+console.log("CASH MANAGER Identify Loaded");
