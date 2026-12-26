@@ -413,9 +413,14 @@ productForm.addEventListener("submit", async function(event) {
   };
 
   if (!product.name || !product.category || !product.unit) {
-    alert("পণ্যের নাম, ক্যাটাগরি ও একক পূরণ করুন।");
-    return;
-  }
+  alert("পণ্যের নাম, ক্যাটাগরি ও একক পূরণ করুন।");
+  return;
+}
+
+if (!product.storeLocation) {
+  alert("মেইন স্টোর অথবা সংরক্ষিত স্টোর নির্বাচন করুন।");
+  return;
+}
 
   savingProduct = true;
 
