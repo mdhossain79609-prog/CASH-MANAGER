@@ -390,6 +390,7 @@ productForm.addEventListener("submit", async function(event) {
     name: document.getElementById("productName").value.trim(),
     category: document.getElementById("productCategory").value,
     unit: document.getElementById("productUnit").value,
+    storeLocation: document.getElementById("productStore").value,
 
     company: document.getElementById("companyName").value.trim(),
     brand: document.getElementById("brandName").value.trim(),
