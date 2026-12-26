@@ -1,1 +1,108 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CASH MANAGER - স্টোর ব্যবস্থাপনা</title>
+
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/storage.css">
+</head>
+
+<body>
+
+<header class="topbar">
+  <h2>CASH MANAGER</h2>
+  <p>স্টোর ব্যবস্থাপনা</p>
+</header>
+
+<main class="storage-container">
+
+  <h2>পণ্য ও স্টোর ব্যবস্থাপনা</h2>
+
+  <section class="storage-menu">
+
+    <a href="identify.html" class="storage-card">
+      <span>🔍</span>
+      <h3>পণ্য নিবন্ধন</h3>
+      <p>নতুন পণ্য শনাক্ত ও নিবন্ধন করুন</p>
+    </a>
+
+    <button class="storage-card" onclick="CMOpenStore('main')">
+      <span>🏬</span>
+      <h3>মেইন স্টোর</h3>
+      <p>মেইন স্টোরের পণ্য ও হিসাব</p>
+    </button>
+
+    <button class="storage-card" onclick="CMOpenStore('reserved')">
+      <span>🔐</span>
+      <h3>সংরক্ষিত স্টোর</h3>
+      <p>আলাদা সংরক্ষিত পণ্য ও হিসাব</p>
+    </button>
+
+    <button class="storage-card" onclick="CMOpenTransfer()">
+      <span>🔄</span>
+      <h3>পণ্য হস্তান্তর</h3>
+      <p>এক স্টোর থেকে অন্য স্টোরে পণ্য পাঠান</p>
+    </button>
+
+  </section>
+
+  <section id="mainStorePanel" class="storage-panel" hidden>
+    <h2>মেইন স্টোর</h2>
+    <p>এখানে মেইন স্টোরের পণ্য ও হিসাব দেখানো হবে।</p>
+    <div id="mainStoreProducts"></div>
+    <button onclick="CMClosePanels()">ফিরে যান</button>
+  </section>
+
+  <section id="reservedStorePanel" class="storage-panel" hidden>
+    <h2>সংরক্ষিত স্টোর</h2>
+    <p>এখানে সংরক্ষিত স্টোরের আলাদা হিসাব থাকবে।</p>
+    <div id="reservedStoreProducts"></div>
+    <button onclick="CMClosePanels()">ফিরে যান</button>
+  </section>
+
+  <section id="transferPanel" class="storage-panel" hidden>
+    <h2>পণ্য হস্তান্তর</h2>
+
+    <label for="transferFrom">যেখান থেকে:</label>
+    <select id="transferFrom">
+      <option value="main">মেইন স্টোর</option>
+      <option value="reserved">সংরক্ষিত স্টোর</option>
+    </select>
+
+    <label for="transferTo">যেখানে:</label>
+    <select id="transferTo">
+      <option value="reserved">সংরক্ষিত স্টোর</option>
+      <option value="main">মেইন স্টোর</option>
+    </select>
+
+    <label for="transferProduct">পণ্য নির্বাচন:</label>
+    <select id="transferProduct">
+      <option value="">পণ্য নির্বাচন করুন</option>
+    </select>
+
+    <label for="transferQty">পরিমাণ:</label>
+    <input
+      type="number"
+      id="transferQty"
+      min="1"
+      placeholder="পরিমাণ লিখুন"
+    >
+
+    <button onclick="CMPrepareTransfer()">
+      হস্তান্তর ভাউচার তৈরি
+    </button>
+
+    <div id="transferPreview"></div>
+
+    <button onclick="CMClosePanels()">ফিরে যান</button>
+  </section>
+
+</main>
+
+<script src="../js/storage.js"></script>
+
+</body>
+</html>
