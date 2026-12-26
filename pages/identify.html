@@ -56,9 +56,16 @@
       <button id="closeCamera" class="close-btn">✕</button>
     </div>
 
-    <video id="cameraVideo" autoplay playsinline></video>
+<video id="cameraVideo" autoplay playsinline></video>
 
-    <img id="capturedImage" alt="তোলা পণ্যের ছবি" hidden>
+<div id="photoPreviewBox" class="photo-preview-box" hidden>
+  <p class="preview-title">নির্বাচিত পণ্যের ছবি</p>
+  <img
+    id="capturedImage"
+    class="captured-preview"
+    alt="তোলা পণ্যের ছবি"
+  >
+</div>
 
     <div class="camera-actions">
       <button id="captureBtn" class="action-btn">ছবি তুলুন</button>
@@ -66,7 +73,18 @@
       <button id="stopCamera" class="action-btn secondary">ক্যামেরা বন্ধ</button>
     </div>
 
-    <p id="cameraMessage">ক্যামেরা চালু করতে অনুমতি দিন।</p>
+<div class="camera-status-box">
+  <p id="cameraMessage">
+    ক্যামেরা চালু করতে অনুমতি দিন।
+  </p>
+
+  <progress
+    id="backgroundProgress"
+    value="0"
+    max="100"
+    hidden>
+  </progress>
+</div>
 
     <!-- পণ্যের তথ্য লেখার ফর্ম -->
     <section id="productFormPanel" hidden>
