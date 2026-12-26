@@ -1,130 +1,168 @@
 
 /* CASH MANAGER - STORAGE DESIGN */
 
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: #f1f5fb;
-  color: #17345e;
-  font-family: Arial, "Hind Siliguri", sans-serif;
-}
-
-.topbar {
-  background: #073477;
-  color: white;
-  padding: 18px;
-  text-align: center;
-}
-
-.topbar h2 {
-  margin: 0 0 5px;
-}
-
-.topbar p {
-  margin: 0;
-  font-size: 14px;
-}
-
 .storage-container {
-  padding: 16px;
-  max-width: 700px;
+  width: 100%;
+  max-width: 1400px;
   margin: auto;
-}
-
-.storage-container > h2 {
-  font-size: 20px;
-  margin-bottom: 18px;
+  padding: 12px;
+  box-sizing: border-box;
 }
 
 .storage-menu {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 13px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
 }
 
 .storage-card {
   display: block;
   width: 100%;
-  min-height: 145px;
-  padding: 17px 10px;
-  border: 1px solid #dce5f1;
-  border-radius: 13px;
-  background: white;
-  color: #17345e;
-  text-align: center;
+  min-width: 0;
+  padding: 14px 10px;
+  border: 1px solid #d5dce5;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+  text-align: left;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: 0 3px 9px rgba(0,0,0,.05);
+  box-sizing: border-box;
 }
 
 .storage-card span {
-  font-size: 29px;
+  font-size: 25px;
 }
 
 .storage-card h3 {
-  font-size: 16px;
-  margin: 10px 0 6px;
+  font-size: 15px;
+  margin: 8px 0 5px;
 }
 
 .storage-card p {
   font-size: 12px;
-  color: #64748b;
-  line-height: 1.5;
   margin: 0;
+  color: #666;
 }
 
 .storage-panel {
+  width: 100%;
   margin-top: 18px;
-  padding: 17px;
-  background: white;
-  border-radius: 13px;
-  border: 1px solid #dce5f1;
+  padding: 12px;
+  border: 1px solid #d5dce5;
+  border-radius: 10px;
+  background: #fff;
+  box-sizing: border-box;
 }
 
-.storage-panel h2 {
-  font-size: 19px;
+.storage-panel[hidden] {
+  display: none !important;
 }
 
-.storage-panel label {
-  display: block;
-  margin-top: 13px;
+.storage-toolbar {
+  margin: 12px 0;
+}
+
+.storage-toolbar input {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  box-sizing: border-box;
   font-size: 14px;
-  font-weight: bold;
 }
 
-.storage-panel input,
-.storage-panel select {
+/* PRODUCT TABLE */
+
+.storage-table-wrapper {
   width: 100%;
-  padding: 12px;
-  margin-top: 7px;
-  border: 1px solid #ccd7e5;
+  max-height: 65vh;
+  overflow: auto;
+  border: 1px solid #d5dce5;
   border-radius: 8px;
-  background: white;
-  font-size: 15px;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
 }
 
-.storage-panel button {
-  width: 100%;
-  padding: 12px;
-  margin-top: 14px;
-  border: none;
-  border-radius: 8px;
-  background: #073477;
-  color: white;
-  font-size: 15px;
+.storage-table {
+  width: 1250px;
+  min-width: 1250px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.storage-table th,
+.storage-table td {
+  padding: 11px 9px;
+  border: 1px solid #e1e5eb;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.storage-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #eaf0f7;
+  color: #222;
+  font-weight: 700;
+}
+
+.storage-table tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.storage-table tbody tr:hover {
+  background: #eef5ff;
+}
+
+.storage-count {
+  margin: 10px 0;
+  font-size: 13px;
+  color: #555;
+}
+
+.storage-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.storage-pagination button {
+  padding: 8px 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
   cursor: pointer;
 }
 
-.storage-card:active,
-.storage-panel button:active {
-  opacity: .8;
+.storage-pagination button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-@media (max-width: 360px) {
+.storage-panel button {
+  margin-top: 10px;
+}
+
+.transfer-voucher {
+  margin-top: 15px;
+  padding: 12px;
+  border: 1px solid #d5dce5;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 700px) {
   .storage-menu {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .storage-container {
+    padding: 20px;
   }
 }
