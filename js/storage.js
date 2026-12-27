@@ -209,31 +209,30 @@
     };
   }
 
-  function renderMigrationNotice(container, products) {
-    const status = getMigrationStatus(products);
+function renderMigrationNotice(container, products) {
+  const status = getMigrationStatus(products);
 
-    if (status.old === 0) return "";
+  return `
+    <section style="
+      padding:14px;
+      margin:12px 0;
+      border:1px solid #d6a23a;
+      border-radius:10px;
+      background:#fff9e9;
+    ">
+      <h3>স্টোর ডেটা ও মাইগ্রেশন যাচাই</h3>
+      <p>মোট পণ্য: ${status.total}</p>
+      <p>নতুন কাঠামোতে প্রস্তুত: ${status.ready}</p>
+      <p>পুরোনো কাঠামোতে রয়েছে: ${status.old}</p>
 
-    return `
-      <section style="
-        padding:14px;
-        margin:12px 0;
-        border:1px solid #d6a23a;
-        border-radius:10px;
-        background:#fff9e9;
-      ">
-        <h3>পুরোনো স্টোর ডেটা যাচাই প্রয়োজন</h3>
-        <p>মোট পণ্য: ${status.total}</p>
-        <p>নতুন স্টোর কাঠামোতে প্রস্তুত: ${status.ready}</p>
-        <p>পুরোনো কাঠামোতে রয়েছে: ${status.old}</p>
-        <button type="button" onclick="CMPreviewMigration()">
-          মাইগ্রেশন যাচাই করুন
-        </button>
-        <div id="migrationReport"></div>
-      </section>
-    `;
-  }
+      <button type="button" onclick="CMPreviewMigration()">
+        মাইগ্রেশন রিপোর্ট দেখুন
+      </button>
 
+      <div id="migrationReport"></div>
+    </section>
+  `;
+}
   window.CMPreviewMigration = function () {
     if (!requireCore()) return;
 
