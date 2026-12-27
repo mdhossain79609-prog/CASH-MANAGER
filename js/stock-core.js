@@ -1,145 +1,424 @@
+/* =========================================================
+   CASH MANAGER - STOCK CORE
+   Version: 1.3.0
 
-/*
- CASH MANAGER
- STOCK CORE
- Version: 1.1.0
+   Main Store + Reserved Store
+   FIFO + Permanent Original Batch ID
+   Transfer Batch ID + Transfer ID
+   Strict Batch Lineage
+   Safe Migration + Verified Backup
+   Best-effort Transaction Rollback
 
- Main Store + Reserved Store
- Safe Migration + FIFO + Batch History
-
- IMPORTANT:
- 1. No automatic migration.
- 2. All stock changes are in-memory until saveProducts().
- 3. Migration requires a successful backup.
-*/
+   IMPORTANT:
+   1. No automatic migration.
+   2. Unknown lineage is NEVER guessed.
+   3. Original Batch ID never changes.
+   4. Transfer Batch ID and Transfer ID stay separate.
+   5. Unresolved batches do not block unrelated FIFO batches.
+   6. FIFO planning does not mutate product data.
+   7. LocalStorage is NOT an atomic database.
+========================================================= */
 
 (function (window) {
   "use strict";
 
+  const VERSION = "1.3.0";
+
   const PRODUCT_KEY = "cm_products";
-  const BACKUP_KEY = "cm_products_backup_before_store_core";
   const TRANSFER_KEY = "cm_transfers";
 
+  const BACKUP_PRODUCT_KEY =
+    "cm_products_backup_before_store_core";
+
+  const BACKUP_TRANSFER_KEY =
+    "cm_transfers_backup_before_store_core";
+
   const STORES = ["main", "reserved"];
-  const VERSION = "1.1.0";
 
-  /* =====================================
+  const CORE = {};
+
+  /* =====================================================
      BASIC HELPERS
-  ===================================== */
+  ===================================================== */
 
-  function makeId(prefix = "CM") {
-    return prefix + "-" + Date.now() + "-" +
-      Math.random().toString(36).slice(2, 9);
+  function isObject(value) {
+    return value !== null &&
+      typeof value === "object" &&
+      !Array.isArray(value);
   }
 
-  function number(value) {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function deepCopy(value) {
+  function clone(value) {
     return JSON.parse(JSON.stringify(value));
   }
 
+  function number(value) {
+    if (
+      value === null ||
+      value === undefined ||
+      value === ""
+    ) return NaN;
+
+    const n = Number(value);
+    return Number.isFinite(n) ? n : NaN;
+  }
+
+  function nowISO() {
+    return new Date().toISOString();
+  }
+
+  function makeId(prefix) {
+    return prefix + "-" +
+      Date.now().toString(36) + "-" +
+      Math.random().toString(36).slice(2, 12);
+  }
+
   function readArray(key) {
-    let raw;
+    const raw = localStorage.getItem(key);
 
-    try {
-      raw = localStorage.getItem(key);
+    if (raw === null) return [];
 
-      if (raw === null || raw === "") return [];
+    const value = JSON.parse(raw);
 
-      const data = JSON.parse(raw);
-
-      if (!Array.isArray(data)) {
-        throw new Error("ডেটা Array নয়।");
-      }
-
-      return data;
-
-    } catch (error) {
-      console.error("Read Error:", key, error);
-      throw new Error("সংরক্ষিত তথ্য পড়া যাচ্ছে না: " + key);
+    if (!Array.isArray(value)) {
+      throw new Error(key + " ডেটা Array নয়।");
     }
+
+    return value;
   }
 
-  function saveArray(key, data) {
-    if (!Array.isArray(data)) {
-      throw new Error("ভুল ডেটা ফরম্যাট।");
+  function writeArray(key, value) {
+    if (!Array.isArray(value)) {
+      throw new Error("সংরক্ষণের জন্য Array প্রয়োজন।");
     }
 
-    const raw = JSON.stringify(data);
+    const raw = JSON.stringify(value);
 
-    try {
+    localStorage.setItem(key, raw);
+
+    if (localStorage.getItem(key) !== raw) {
+      throw new Error(key + " Save Verification ব্যর্থ।");
+    }
+
+    const check = JSON.parse(localStorage.getItem(key));
+
+    if (!Array.isArray(check)) {
+      throw new Error(key + " সংরক্ষণের পর Array নয়।");
+    }
+
+    return true;
+  }
+
+  function restoreRaw(key, raw) {
+    if (raw === null) {
+      localStorage.removeItem(key);
+    } else {
       localStorage.setItem(key, raw);
+    }
 
-      if (localStorage.getItem(key) !== raw) {
-        throw new Error("সংরক্ষিত তথ্য যাচাই করা যায়নি।");
-      }
-
-      return true;
-
-    } catch (error) {
-      console.error("Save Error:", key, error);
-      throw new Error("তথ্য সংরক্ষণ করা যায়নি: " + key);
+    if (localStorage.getItem(key) !== raw) {
+      throw new Error(key + " Rollback Verification ব্যর্থ।");
     }
   }
 
-  function getProducts() {
-    return readArray(PRODUCT_KEY);
+  function productId(product) {
+    if (!isObject(product)) return "";
+
+    return String(
+      product.productId ||
+      product.id ||
+      product.ProductID ||
+      product.productCode ||
+      ""
+    ).trim();
   }
 
-  function saveProducts(products) {
-    return saveArray(PRODUCT_KEY, products);
+  function batchId(batch) {
+    return isObject(batch)
+      ? String(batch.batchId || "").trim()
+      : "";
+  }
+
+  function hasTransferMarkers(batch) {
+    if (!isObject(batch)) return false;
+
+    return Boolean(
+      batch.transferId ||
+      batch.transferBatchId ||
+      batch.sourceBatchId ||
+      batch.fromStore ||
+      batch.toStore
+    );
   }
 
   function validStore(store) {
     return STORES.includes(store);
   }
 
-  function emptyStore() {
-    return {
-      batches: [],
-      stockHistory: []
-    };
-  }
+  /* =====================================================
+     QUANTITY / COST
+  ===================================================== */
 
-  function validProduct(product) {
-    return product &&
-      typeof product === "object" &&
-      !Array.isArray(product);
-  }
-
-  /* =====================================
-     STORE STRUCTURE
-  ===================================== */
-
-  function hasCompleteStoreStructure(product) {
-    return validProduct(product) &&
-      product.storeStocks &&
-      typeof product.storeStocks === "object" &&
-      product.storeStocks.main &&
-      product.storeStocks.reserved &&
-      Array.isArray(product.storeStocks.main.batches) &&
-      Array.isArray(product.storeStocks.main.stockHistory) &&
-      Array.isArray(product.storeStocks.reserved.batches) &&
-      Array.isArray(product.storeStocks.reserved.stockHistory);
-  }
-
-  function ensureProduct(product) {
-    if (!validProduct(product)) {
-      throw new Error("সঠিক পণ্য নির্বাচন করুন।");
+  function getQty(batch) {
+    if (!isObject(batch)) {
+      throw new Error("Batch তথ্য সঠিক নয়।");
     }
 
-    if (!product.storeStocks ||
-        typeof product.storeStocks !== "object") {
+    const fields = [
+      "remainingQty",
+      "qty",
+      "quantity"
+    ];
+
+    const values = [];
+
+    fields.forEach(function (field) {
+      if (!Object.prototype.hasOwnProperty.call(batch, field)) {
+        return;
+      }
+
+      const raw = batch[field];
+
+      if (raw === null || raw === undefined || raw === "") {
+        throw new Error("Batch " + field + " ফাঁকা।");
+      }
+
+      const value = number(raw);
+
+      if (!Number.isFinite(value) || value < 0) {
+        throw new Error("Batch " + field + " অবৈধ।");
+      }
+
+      values.push(value);
+    });
+
+    if (!values.length) {
+      throw new Error("Batch Qty পাওয়া যায়নি।");
+    }
+
+    if (values.some(v => v !== values[0])) {
+      throw new Error("Batch Qty ও Remaining Qty-তে অমিল।");
+    }
+
+    return values[0];
+  }
+
+  function setQty(batch, qty) {
+    const value = number(qty);
+
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error("অবৈধ Batch Qty।");
+    }
+
+    batch.qty = value;
+    batch.remainingQty = value;
+    batch.quantity = value;
+
+    return batch;
+  }
+
+  function getCost(batch) {
+    if (!isObject(batch)) {
+      throw new Error("Batch তথ্য সঠিক নয়।");
+    }
+
+    const fields = ["cost", "purchasePrice", "unitCost"];
+    const values = [];
+
+    fields.forEach(function (field) {
+      if (!Object.prototype.hasOwnProperty.call(batch, field)) {
+        return;
+      }
+
+      const value = number(batch[field]);
+
+      if (!Number.isFinite(value) || value < 0) {
+        throw new Error("Batch ক্রয়মূল্য অবৈধ।");
+      }
+
+      values.push(value);
+    });
+
+    if (!values.length) {
+      throw new Error("Batch ক্রয়মূল্য পাওয়া যায়নি।");
+    }
+
+    if (values.some(v => v !== values[0])) {
+      throw new Error("Batch ক্রয়মূল্যে অমিল রয়েছে।");
+    }
+
+    return values[0];
+  }
+
+  /* =====================================================
+     STORE STRUCTURE
+
+     stockHistory is the canonical history field.
+     history is maintained as a compatibility alias.
+  ===================================================== */
+
+  function getStoreData(product, store) {
+    if (!validStore(store)) {
+      throw new Error("অজানা Store: " + store);
+    }
+
+    if (!isObject(product) || !isObject(product.storeStocks)) {
+      throw new Error("Product Store Structure নেই।");
+    }
+
+    const data = product.storeStocks[store];
+
+    if (!isObject(data) || !Array.isArray(data.batches)) {
+      throw new Error("Store Batch Structure সঠিক নয়।");
+    }
+
+    if (Array.isArray(data.stockHistory)) {
+      data.history = data.stockHistory;
+    } else if (Array.isArray(data.history)) {
+      data.stockHistory = data.history;
+    } else {
+      throw new Error("Store Stock History Array নেই।");
+    }
+
+    return data;
+  }
+
+  function getAllBatches(product) {
+    const result = [];
+
+    STORES.forEach(function (store) {
+      const data = getStoreData(product, store);
+
+      data.batches.forEach(function (batch) {
+        result.push({ store: store, batch: batch });
+      });
+    });
+
+    return result;
+  }
+
+  function allBatchIds(products) {
+    const ids = new Set();
+
+    (products || []).forEach(function (product) {
+      if (!isObject(product) || !isObject(product.storeStocks)) return;
+
+      STORES.forEach(function (store) {
+        const data = product.storeStocks[store];
+
+        if (!isObject(data) || !Array.isArray(data.batches)) return;
+
+        data.batches.forEach(function (batch) {
+          const id = batchId(batch);
+          if (id) ids.add(id);
+        });
+      });
+    });
+
+    return ids;
+  }
+
+  function assertUniqueBatchIds(products) {
+    const seen = new Set();
+
+    (products || []).forEach(function (product) {
+      if (!isObject(product)) {
+        throw new Error("Product তালিকায় অবৈধ তথ্য রয়েছে।");
+      }
+
+      if (!isObject(product.storeStocks)) return;
+
+      STORES.forEach(function (store) {
+        const data = product.storeStocks[store];
+
+        if (!isObject(data) || !Array.isArray(data.batches)) return;
+
+        data.batches.forEach(function (batch) {
+          const id = batchId(batch);
+
+          if (!id) {
+            throw new Error("একটি Batch-এর Batch ID নেই।");
+          }
+
+          if (seen.has(id)) {
+            throw new Error("Duplicate Batch ID: " + id);
+          }
+
+          seen.add(id);
+        });
+      });
+    });
+
+    return true;
+  }
+
+  function assertUniqueProductIds(products) {
+    const seen = new Set();
+
+    products.forEach(function (product) {
+      const id = productId(product);
+
+      if (!id) {
+        throw new Error("একটি Product-এর Product ID নেই।");
+      }
+
+      if (seen.has(id)) {
+        throw new Error("Duplicate Product ID: " + id);
+      }
+
+      seen.add(id);
+    });
+
+    return true;
+  }
+
+  /* =====================================================
+     PUBLIC STORAGE API
+  ===================================================== */
+
+  CORE.version = VERSION;
+
+  CORE.getProducts = function () {
+    return readArray(PRODUCT_KEY);
+  };
+
+  CORE.saveProducts = function (products) {
+    assertUniqueProductIds(products);
+    assertUniqueBatchIds(products);
+    return writeArray(PRODUCT_KEY, products);
+  };
+
+  CORE.getTransfers = function () {
+    return readArray(TRANSFER_KEY);
+  };
+
+  CORE.saveTransfers = function (transfers) {
+    return writeArray(TRANSFER_KEY, transfers);
+  };
+
+  CORE.getStores = function () {
+    return clone(STORES);
+  };
+
+  CORE.getStoreData = function (product, store) {
+    return getStoreData(product, store);
+  };
+
+  CORE.getBatches = function (product, store) {
+    return getStoreData(product, store).batches;
+  };
+
+  CORE.ensureProduct = function (product) {
+    if (!isObject(product)) {
+      throw new Error("Product তথ্য সঠিক নয়।");
+    }
+
+    if (!isObject(product.storeStocks)) {
       product.storeStocks = {};
     }
 
-    STORES.forEach(store => {
-      if (!product.storeStocks[store] ||
-          typeof product.storeStocks[store] !== "object") {
-        product.storeStocks[store] = emptyStore();
+    STORES.forEach(function (store) {
+      if (!isObject(product.storeStocks[store])) {
+        product.storeStocks[store] = {};
       }
 
       const data = product.storeStocks[store];
@@ -148,391 +427,24 @@
         data.batches = [];
       }
 
-      if (!Array.isArray(data.stockHistory)) {
+      if (Array.isArray(data.stockHistory)) {
+        data.history = data.stockHistory;
+      } else if (Array.isArray(data.history)) {
+        data.stockHistory = data.history;
+      } else {
         data.stockHistory = [];
+        data.history = data.stockHistory;
       }
     });
 
     return product;
-  }
+  };
 
-  function getStoreData(product, store) {
-    if (!validStore(store)) {
-      throw new Error("স্টোর নির্বাচন সঠিক নয়।");
-    }
+  /* =====================================================
+     LEGACY STOCK VALIDATION
+  ===================================================== */
 
-    ensureProduct(product);
-
-    return product.storeStocks[store];
-  }
-
-  function getBatches(product, store) {
-    return getStoreData(product, store).batches;
-  }
-
-  /* =====================================
-     STOCK CALCULATIONS
-  ===================================== */
-
-  function getStock(product, store) {
-    return getBatches(product, store).reduce(
-      (sum, batch) =>
-        sum + Math.max(0, number(batch.qty)),
-      0
-    );
-  }
-
-  function getAverageCost(product, store) {
-    const batches = getBatches(product, store);
-
-    let totalQty = 0;
-    let totalCost = 0;
-
-    batches.forEach(batch => {
-      const qty = Math.max(0, number(batch.qty));
-      const cost = Math.max(0, number(batch.cost));
-
-      totalQty += qty;
-      totalCost += qty * cost;
-    });
-
-    return totalQty > 0 ? totalCost / totalQty : 0;
-  }
-
-  /* =====================================
-     STOCK HISTORY
-  ===================================== */
-
-  function addHistory(product, store, entry) {
-    const data = getStoreData(product, store);
-
-    data.stockHistory.push({
-      historyId: makeId("HIST"),
-      date: new Date().toISOString(),
-      ...entry
-    });
-  }
-
-  /* =====================================
-     ADD STOCK
-  ===================================== */
-
-  function addStock(product, store, details) {
-    if (!details || typeof details !== "object") {
-      throw new Error("স্টকের তথ্য পাওয়া যায়নি।");
-    }
-
-    const qty = number(details.qty);
-    const cost = number(details.cost);
-
-    if (!Number.isFinite(qty) || qty <= 0 ||
-        !Number.isFinite(cost) || cost < 0) {
-      throw new Error("পরিমাণ বা ক্রয়মূল্য সঠিক নয়।");
-    }
-
-    const data = getStoreData(product, store);
-
-    const batch = {
-      batchId: makeId("BATCH"),
-      qty,
-      cost,
-      date: details.date ||
-        new Date().toISOString().slice(0, 10),
-      supplier: details.supplier || "",
-      purchaseId: details.purchaseId || "",
-      createdAt: new Date().toISOString(),
-      source: details.source || "purchase"
-    };
-
-    data.batches.push(batch);
-
-    addHistory(product, store, {
-      type: "stock_in",
-      qty,
-      cost,
-      batchId: batch.batchId,
-      purchaseId: batch.purchaseId,
-      note: details.note || "নতুন স্টক যোগ"
-    });
-
-    return batch;
-  }
-
-  /* =====================================
-     FIFO DEDUCTION
-  ===================================== */
-
-  function deductFIFO(product, store, requestedQty) {
-    const qty = number(requestedQty);
-
-    if (!Number.isFinite(qty) || qty <= 0) {
-      throw new Error("স্টকের পরিমাণ সঠিক নয়।");
-    }
-
-    const data = getStoreData(product, store);
-    const available = getStock(product, store);
-
-    if (available < qty) {
-      throw new Error(
-        "পর্যাপ্ত স্টক নেই। বর্তমান স্টক: " + available
-      );
-    }
-
-    const batches = [...data.batches].sort((a, b) => {
-      const dateCompare =
-        String(a.date || "").localeCompare(String(b.date || ""));
-
-      if (dateCompare !== 0) return dateCompare;
-
-      return String(a.createdAt || "").localeCompare(
-        String(b.createdAt || "")
-      );
-    });
-
-    let remaining = qty;
-    const allocations = [];
-
-    for (const batch of batches) {
-      if (remaining <= 0) break;
-
-      const availableQty = Math.max(0, number(batch.qty));
-
-      if (availableQty <= 0) continue;
-
-      const take = Math.min(availableQty, remaining);
-
-      batch.qty = availableQty - take;
-      remaining -= take;
-
-      allocations.push({
-        batchId: batch.batchId,
-        qty: take,
-        cost: number(batch.cost),
-        date: batch.date || "",
-        supplier: batch.supplier || "",
-        purchaseId: batch.purchaseId || ""
-      });
-    }
-
-    if (remaining > 0) {
-      throw new Error("স্টক কমানোর হিসাব সম্পূর্ণ হয়নি।");
-    }
-
-    // শূন্য ব্যাচ মুছে ফেলা হবে না।
-    // বিক্রয় বাতিল হলে মূল ব্যাচে স্টক ফেরত লাগতে পারে।
-
-    addHistory(product, store, {
-      type: "stock_out",
-      qty,
-      allocations: deepCopy(allocations),
-      note: "স্টক থেকে পণ্য বের হয়েছে"
-    });
-
-    return allocations;
-  }
-
-  /* =====================================
-     RESTORE STOCK
-  ===================================== */
-
-  function restoreAllocations(product, store, allocations) {
-    if (!Array.isArray(allocations) ||
-        allocations.length === 0) {
-      throw new Error("ফেরত দেওয়ার ব্যাচের তথ্য নেই।");
-    }
-
-    const data = getStoreData(product, store);
-
-    // পরিবর্তনের আগে সব তথ্য যাচাই।
-    for (const allocation of allocations) {
-      const qty = number(allocation.qty);
-
-      if (!allocation.batchId || !Number.isFinite(qty) || qty <= 0) {
-        throw new Error("ফেরত স্টকের তথ্য সঠিক নয়।");
-      }
-
-      const batch = data.batches.find(
-        item => String(item.batchId) === String(allocation.batchId)
-      );
-
-      if (!batch) {
-        throw new Error(
-          "মূল ব্যাচ পাওয়া যায়নি: " + allocation.batchId
-        );
-      }
-    }
-
-    let restoredQty = 0;
-
-    allocations.forEach(allocation => {
-      const batch = data.batches.find(
-        item => String(item.batchId) === String(allocation.batchId)
-      );
-
-      const qty = number(allocation.qty);
-
-      batch.qty = number(batch.qty) + qty;
-      restoredQty += qty;
-    });
-
-    addHistory(product, store, {
-      type: "stock_return",
-      qty: restoredQty,
-      allocations: deepCopy(allocations),
-      note: "বিক্রয় বাতিল করে স্টক ফেরত"
-    });
-
-    return restoredQty;
-  }
-
-  /* =====================================
-     TRANSFER STOCK
-     Caller must save products and transfer
-     record after this function succeeds.
-  ===================================== */
-
-  function transferStock(product, from, to, requestedQty) {
-    if (!validStore(from) ||
-        !validStore(to) ||
-        from === to) {
-      throw new Error("ট্রান্সফারের স্টোর সঠিক নয়।");
-    }
-
-    const qty = number(requestedQty);
-
-    if (!Number.isFinite(qty) ||
-        qty <= 0 ||
-        getStock(product, from) < qty) {
-      throw new Error("ট্রান্সফারের জন্য পর্যাপ্ত স্টক নেই।");
-    }
-
-    const source = getStoreData(product, from);
-    const destination = getStoreData(product, to);
-
-    // পরিবর্তনের আগে পণ্যের অবস্থা সংরক্ষণ।
-    const originalProduct = deepCopy(product);
-
-    try {
-      const allocations = deductFIFO(product, from, qty);
-      const transferId = makeId("TRF");
-      const transferDate = new Date().toISOString();
-
-      allocations.forEach(item => {
-        destination.batches.push({
-          batchId: makeId("BATCH"),
-          sourceBatchId: item.batchId,
-          qty: item.qty,
-          cost: item.cost,
-          date: item.date,
-          supplier: item.supplier,
-          purchaseId: item.purchaseId,
-          transferId,
-          createdAt: transferDate,
-          source: "transfer"
-        });
-      });
-
-      addHistory(product, from, {
-        type: "transfer_out",
-        qty,
-        transferId,
-        to,
-        note: "অন্য স্টোরে পাঠানো হয়েছে"
-      });
-
-      addHistory(product, to, {
-        type: "transfer_in",
-        qty,
-        transferId,
-        from,
-        note: "অন্য স্টোর থেকে গ্রহণ করা হয়েছে"
-      });
-
-      return {
-        transferId,
-        productId: product.productId || "",
-        from,
-        to,
-        qty,
-        allocations: deepCopy(allocations),
-        date: transferDate,
-        status: "completed"
-      };
-
-    } catch (error) {
-      // কোনো ধাপে সমস্যা হলে পণ্যের আগের অবস্থা ফেরত।
-      Object.keys(product).forEach(key => {
-        delete product[key];
-      });
-
-      Object.assign(product, originalProduct);
-
-      throw error;
-    }
-  }
-
-  /* =====================================
-     MIGRATION HELPERS
-  ===================================== */
-
-  function getLegacyBatchQty(batch) {
-    const hasQty = batch.qty !== undefined;
-    const hasRemaining = batch.remaining !== undefined;
-    const hasQuantity = batch.quantity !== undefined;
-
-    if (hasQty && hasRemaining &&
-        number(batch.qty) !== number(batch.remaining)) {
-      return {
-        valid: false,
-        qty: 0,
-        message: "qty ও remaining ভিন্ন।"
-      };
-    }
-
-    if (hasQty && hasQuantity &&
-        number(batch.qty) !== number(batch.quantity)) {
-      return {
-        valid: false,
-        qty: 0,
-        message: "qty ও quantity ভিন্ন।"
-      };
-    }
-
-    if (hasRemaining && hasQuantity &&
-        number(batch.remaining) !== number(batch.quantity)) {
-      return {
-        valid: false,
-        qty: 0,
-        message: "remaining ও quantity ভিন্ন।"
-      };
-    }
-
-    const value = hasRemaining
-      ? batch.remaining
-      : hasQty
-        ? batch.qty
-        : hasQuantity
-          ? batch.quantity
-          : 0;
-
-    const qty = Number(value);
-
-    if (!Number.isFinite(qty) || qty < 0) {
-      return {
-        valid: false,
-        qty: 0,
-        message: "ব্যাচের পরিমাণ সঠিক নয়।"
-      };
-    }
-
-    return {
-      valid: true,
-      qty,
-      message: ""
-    };
-  }
-
-  function getLegacyStock(product) {
+  function getLegacyStockInfo(product) {
     const fields = [
       "currentStock",
       "openingStock",
@@ -541,386 +453,1452 @@
       "quantity"
     ];
 
-    for (const key of fields) {
-      const value = product[key];
+    const found = [];
 
-      if (value !== undefined &&
-          value !== null &&
-          value !== "") {
-        const qty = Number(value);
+    fields.forEach(function (field) {
+      if (!Object.prototype.hasOwnProperty.call(product, field)) return;
 
-        if (!Number.isFinite(qty) || qty < 0) {
-          return {
-            valid: false,
-            qty: 0,
-            field: key
-          };
-        }
+      const raw = product[field];
 
-        if (qty > 0) {
-          return {
-            valid: true,
-            qty,
-            field: key
-          };
-        }
+      if (raw === null || raw === undefined || raw === "") {
+        throw new Error("Legacy stock field " + field + " ফাঁকা।");
       }
+
+      const value = number(raw);
+
+      if (!Number.isFinite(value) || value < 0) {
+        throw new Error("Legacy stock field " + field + " অবৈধ।");
+      }
+
+      found.push({ field: field, value: value });
+    });
+
+    if (!found.length) {
+      return { exists: false, value: 0 };
+    }
+
+    const first = found[0].value;
+
+    if (found.some(item => item.value !== first)) {
+      throw new Error("পুরোনো Stock Field-গুলোর মধ্যে অমিল রয়েছে।");
+    }
+
+    return { exists: true, value: first };
+  }
+
+  function legacyBatchTotal(batches) {
+    return batches.reduce(function (sum, batch) {
+      return sum + getQty(batch);
+    }, 0);
+  }
+
+  function validateLegacyBatch(batch) {
+    getQty(batch);
+    getCost(batch);
+
+    return {
+      valid: true,
+      lineage: hasTransferMarkers(batch)
+        ? "legacy-unresolved"
+        : "verified"
+    };
+  }
+
+  /* =====================================================
+     BATCH LINEAGE
+  ===================================================== */
+
+  function buildBatchMap(product) {
+    const map = new Map();
+
+    getAllBatches(product).forEach(function (entry) {
+      const id = batchId(entry.batch);
+
+      if (!id) {
+        throw new Error("Batch ID নেই; Lineage যাচাই বন্ধ।");
+      }
+
+      if (map.has(id)) {
+        throw new Error("Duplicate Batch ID: " + id);
+      }
+
+      map.set(id, {
+        batch: entry.batch,
+        store: entry.store
+      });
+    });
+
+    return map;
+  }
+
+  function resolveRoot(batch, map, visited) {
+    const id = batchId(batch);
+
+    if (!id) {
+      return { valid: false, reason: "Batch ID নেই।" };
+    }
+
+    if (visited.has(id)) {
+      return { valid: false, reason: "Batch Lineage Cycle পাওয়া গেছে।" };
+    }
+
+    visited.add(id);
+
+    if (!hasTransferMarkers(batch)) {
+      if (
+        batch.originalBatchId &&
+        String(batch.originalBatchId) !== id
+      ) {
+        return {
+          valid: false,
+          reason: "Original Batch ID ও Batch ID-তে অমিল।"
+        };
+      }
+
+      return { valid: true, rootId: id };
+    }
+
+    const required = [
+      "originalBatchId",
+      "sourceBatchId",
+      "transferBatchId",
+      "transferId",
+      "fromStore",
+      "toStore"
+    ];
+
+    for (const field of required) {
+      if (!String(batch[field] || "").trim()) {
+        return {
+          valid: false,
+          reason: "Transfer Batch-এর " + field + " নেই।"
+        };
+      }
+    }
+
+    if (
+      !validStore(batch.fromStore) ||
+      !validStore(batch.toStore) ||
+      batch.fromStore === batch.toStore
+    ) {
+      return {
+        valid: false,
+        reason: "Transfer Store সম্পর্ক সঠিক নয়।"
+      };
+    }
+
+    if (String(batch.batchId) !== String(batch.transferBatchId)) {
+      return {
+        valid: false,
+        reason: "Transfer Batch ID ও Batch ID মেলে না।"
+      };
+    }
+
+    if (String(batch.originalBatchId) === id) {
+      return {
+        valid: false,
+        reason: "Transfer Batch-এর Original ID নিজের ID হতে পারে না।"
+      };
+    }
+
+    const sourceEntry = map.get(String(batch.sourceBatchId));
+
+    if (!sourceEntry) {
+      return {
+        valid: false,
+        reason: "Source Batch পাওয়া যায়নি।"
+      };
+    }
+
+    if (sourceEntry.store !== batch.fromStore) {
+      return {
+        valid: false,
+        reason: "Source Batch ভুল Store-এ রয়েছে।"
+      };
+    }
+
+    if (batch.toStore !== map.get(id)?.store) {
+      return {
+        valid: false,
+        reason: "Destination Store সম্পর্ক সঠিক নয়।"
+      };
+    }
+
+    const sourceResult = resolveRoot(
+      sourceEntry.batch,
+      map,
+      visited
+    );
+
+    if (!sourceResult.valid) return sourceResult;
+
+    if (String(sourceResult.rootId) !== String(batch.originalBatchId)) {
+      return {
+        valid: false,
+        reason: "Source Batch-এর Original Batch ID মেলে না।"
+      };
     }
 
     return {
       valid: true,
-      qty: 0,
-      field: ""
+      rootId: sourceResult.rootId
     };
   }
 
-  /* =====================================
-     MIGRATION PREVIEW
-     No data changes here.
-  ===================================== */
+  CORE.getOriginalBatchId = function (batch) {
+    if (!isObject(batch)) return "";
 
-  function previewMigration() {
-    const products = getProducts();
+    if (!hasTransferMarkers(batch)) {
+      const id = batchId(batch);
 
-    const report = {
-      version: VERSION,
-      totalProducts: products.length,
-      alreadyMigrated: 0,
-      needsMigration: 0,
-      oldBatchCount: 0,
-      oldStockQty: 0,
-      openingStockQty: 0,
-      issues: []
-    };
+      if (
+        batch.originalBatchId &&
+        String(batch.originalBatchId) !== id
+      ) return "";
 
-    products.forEach((product, index) => {
-      if (!validProduct(product)) {
-        report.issues.push({
-          index,
-          productId: "",
-          message: "পণ্যের তথ্য সঠিক নয়।"
-        });
-        return;
-      }
+      return id;
+    }
 
-      if (hasCompleteStoreStructure(product)) {
-        report.alreadyMigrated++;
-        return;
-      }
+    return String(batch.originalBatchId || "");
+  };
 
-      if (product.storeStocks) {
-        report.issues.push({
-          index,
-          productId: product.productId || "",
-          message: "আংশিক Store Structure পাওয়া গেছে।"
-        });
-        return;
-      }
+  CORE.getLineageStatus = function (batch, product) {
+    if (!isObject(batch)) return "legacy-unresolved";
 
-      report.needsMigration++;
+    if (!product) {
+      if (hasTransferMarkers(batch)) return "legacy-unresolved";
 
-      const batches = Array.isArray(product.batches)
-        ? product.batches
-        : [];
+      const id = batchId(batch);
 
-      report.oldBatchCount += batches.length;
+      return id &&
+        (!batch.originalBatchId ||
+          String(batch.originalBatchId) === id)
+        ? "verified"
+        : "legacy-unresolved";
+    }
 
-      let batchQty = 0;
+    try {
+      const result = resolveRoot(
+        batch,
+        buildBatchMap(product),
+        new Set()
+      );
 
-      batches.forEach((batch, batchIndex) => {
-        if (!validProduct(batch)) {
-          report.issues.push({
-            index,
-            productId: product.productId || "",
-            message: "ব্যাচ " + (batchIndex + 1) + " সঠিক নয়।"
+      return result.valid ? "verified" : "legacy-unresolved";
+    } catch (error) {
+      return "legacy-unresolved";
+    }
+  };
+
+  CORE.validateBatchLineage = function (product, batch) {
+    try {
+      const result = resolveRoot(
+        batch,
+        buildBatchMap(product),
+        new Set()
+      );
+
+      return {
+        valid: result.valid,
+        status: result.valid ? "verified" : "legacy-unresolved",
+        originalBatchId: result.rootId || "",
+        reason: result.reason || ""
+      };
+    } catch (error) {
+      return {
+        valid: false,
+        status: "legacy-unresolved",
+        originalBatchId: "",
+        reason: error.message
+      };
+    }
+  };
+
+  CORE.validateStoreIntegrity = function (product) {
+    const issues = [];
+    const lineageIssues = [];
+
+    try {
+      const entries = getAllBatches(product);
+      const map = buildBatchMap(product);
+
+      entries.forEach(function (entry) {
+        const id = batchId(entry.batch);
+
+        try {
+          getQty(entry.batch);
+          getCost(entry.batch);
+        } catch (error) {
+          issues.push({
+            store: entry.store,
+            batchId: id,
+            reason: error.message
           });
           return;
         }
 
-        const result = getLegacyBatchQty(batch);
+        const lineage = resolveRoot(
+          entry.batch,
+          map,
+          new Set()
+        );
 
-        if (!result.valid) {
-          report.issues.push({
-            index,
-            productId: product.productId || "",
-            message: result.message
+        if (!lineage.valid) {
+          lineageIssues.push({
+            store: entry.store,
+            batchId: id,
+            reason: lineage.reason
           });
-          return;
         }
-
-        const costValue =
-          batch.cost !== undefined
-            ? Number(batch.cost)
-            : Number(batch.purchasePrice || 0);
-
-        if (!Number.isFinite(costValue) || costValue < 0) {
-          report.issues.push({
-            index,
-            productId: product.productId || "",
-            message: "ব্যাচের ক্রয়মূল্য সঠিক নয়।"
-          });
-          return;
-        }
-
-        batchQty += result.qty;
       });
+    } catch (error) {
+      issues.push({
+        store: "",
+        batchId: "",
+        reason: error.message
+      });
+    }
 
-      report.oldStockQty += batchQty;
+    return {
+      valid: issues.length === 0,
+      issues: issues,
+      lineageIssues: lineageIssues
+    };
+  };
 
-      if (batches.length === 0) {
-        const opening = getLegacyStock(product);
+  /* =====================================================
+     STOCK CALCULATIONS
+  ===================================================== */
 
-        if (!opening.valid) {
-          report.issues.push({
-            index,
-            productId: product.productId || "",
-            message: "পুরোনো স্টক ফিল্ড সঠিক নয়: " +
-              opening.field
-          });
-        } else {
-          report.openingStockQty += opening.qty;
-        }
+  CORE.getStock = function (product, store) {
+    return getStoreData(product, store).batches.reduce(
+      (sum, batch) => sum + getQty(batch),
+      0
+    );
+  };
+
+  CORE.getAverageCost = function (product, store) {
+    let qty = 0;
+    let value = 0;
+
+    getStoreData(product, store).batches.forEach(function (batch) {
+      const q = getQty(batch);
+      const cost = getCost(batch);
+
+      if (q > 0) {
+        qty += q;
+        value += q * cost;
       }
     });
 
-    return report;
-  }
+    return qty > 0 ? value / qty : 0;
+  };
 
-  /* =====================================
-     BACKUP
-  ===================================== */
+  /* =====================================================
+     FIFO PLAN
+  ===================================================== */
 
-  function createBackup() {
-    const existing = localStorage.getItem(BACKUP_KEY);
+  CORE.planFIFO = function (product, store, requestedQty) {
+    if (!validStore(store)) throw new Error("অজানা Store।");
 
-    if (existing !== null) {
-      try {
-        const parsed = JSON.parse(existing);
+    const qty = number(requestedQty);
 
-        if (!Array.isArray(parsed)) {
-          throw new Error("ব্যাকআপ ফরম্যাট সঠিক নয়।");
-        }
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new Error("সঠিক FIFO Qty দিন।");
+    }
 
-        return {
-          success: true,
-          existed: true,
-          key: BACKUP_KEY
-        };
+    const integrity = CORE.validateStoreIntegrity(product);
 
-      } catch (error) {
+    if (!integrity.valid) {
+      throw new Error(
+        "Batch Data Integrity ব্যর্থ: " +
+        integrity.issues[0].reason
+      );
+    }
+
+    const batches = getStoreData(product, store).batches
+      .map((batch, index) => ({
+        batch: batch,
+        index: index,
+        qty: getQty(batch),
+        cost: getCost(batch)
+      }))
+      .filter(item => item.qty > 0);
+
+    let remaining = qty;
+    const allocations = [];
+
+    for (const item of batches) {
+      if (remaining <= 0) break;
+
+      const lineage = CORE.validateBatchLineage(
+        product,
+        item.batch
+      );
+
+      if (!lineage.valid) {
         throw new Error(
-          "আগের ব্যাকআপ যাচাই করা যাচ্ছে না। নতুন মাইগ্রেশন বন্ধ।"
+          "FIFO-তে ব্যবহৃত Batch-এর Lineage Verified নয়। " +
+          "Batch ID: " + batchId(item.batch) +
+          ". " + lineage.reason
         );
       }
+
+      const take = Math.min(item.qty, remaining);
+
+      allocations.push({
+        batchId: batchId(item.batch),
+        originalBatchId: lineage.originalBatchId,
+        qty: take,
+        cost: item.cost,
+        date: item.batch.date || "",
+        supplier: item.batch.supplier || "",
+        purchaseId: item.batch.purchaseId || ""
+      });
+
+      remaining -= take;
     }
 
-    const raw = localStorage.getItem(PRODUCT_KEY);
-
-    if (raw === null) {
-      throw new Error("পণ্যের ডেটা পাওয়া যায়নি।");
+    if (remaining > 0) {
+      throw new Error("পর্যাপ্ত Verified স্টক নেই। ঘাটতি: " + remaining);
     }
 
-    // মূল ডেটা অক্ষত রেখে আলাদা ব্যাকআপ।
-    JSON.parse(raw);
+    return {
+      productId: productId(product),
+      store: store,
+      requestedQty: qty,
+      allocations: allocations,
+      totalCost: allocations.reduce(
+        (sum, item) => sum + item.qty * item.cost,
+        0
+      )
+    };
+  };
+
+  /* =====================================================
+     FIFO APPLY
+  ===================================================== */
+
+  CORE.applyFIFO = function (product, store, plan, reason) {
+    const data = getStoreData(product, store);
+    const snapshot = clone(data);
 
     try {
-      localStorage.setItem(BACKUP_KEY, raw);
-
-      if (localStorage.getItem(BACKUP_KEY) !== raw) {
-        throw new Error("ব্যাকআপ যাচাই ব্যর্থ।");
+      if (
+        !plan ||
+        plan.store !== store ||
+        plan.productId !== productId(product) ||
+        !Array.isArray(plan.allocations)
+      ) {
+        throw new Error("FIFO Plan সঠিক নয়।");
       }
 
+      const total = plan.allocations.reduce(
+        (sum, item) => sum + number(item.qty),
+        0
+      );
+
+      if (
+        !Number.isFinite(total) ||
+        Math.abs(total - number(plan.requestedQty)) > 0.000001
+      ) {
+        throw new Error("FIFO Plan-এর মোট Qty সঠিক নয়।");
+      }
+
+      const seen = new Set();
+
+      plan.allocations.forEach(function (allocation) {
+        if (!allocation || !allocation.batchId) {
+          throw new Error("FIFO Allocation অবৈধ।");
+        }
+
+        if (seen.has(allocation.batchId)) {
+          throw new Error("FIFO Allocation Duplicate।");
+        }
+
+        seen.add(allocation.batchId);
+
+        const batch = data.batches.find(
+          item => batchId(item) === String(allocation.batchId)
+        );
+
+        if (!batch) throw new Error("FIFO Batch পাওয়া যায়নি।");
+
+        const current = getQty(batch);
+        const take = number(allocation.qty);
+
+        if (!Number.isFinite(take) || take <= 0 || take > current) {
+          throw new Error("FIFO Qty যাচাই ব্যর্থ।");
+        }
+
+        if (getCost(batch) !== number(allocation.cost)) {
+          throw new Error("FIFO Cost পরিবর্তিত হয়েছে।");
+        }
+
+        const lineage = CORE.validateBatchLineage(product, batch);
+
+        if (
+          !lineage.valid ||
+          lineage.originalBatchId !== allocation.originalBatchId
+        ) {
+          throw new Error("FIFO Batch Lineage পরিবর্তিত হয়েছে।");
+        }
+
+        setQty(batch, current - take);
+
+        data.stockHistory.push({
+          type: "OUT",
+          reason: reason || "FIFO",
+          batchId: allocation.batchId,
+          originalBatchId: allocation.originalBatchId,
+          qty: take,
+          cost: allocation.cost,
+          date: nowISO()
+        });
+      });
+
+      data.history = data.stockHistory;
+      return true;
+
     } catch (error) {
-      throw new Error("ব্যাকআপ তৈরি করা যায়নি।");
+      product.storeStocks[store] = snapshot;
+      throw error;
+    }
+  };
+
+  CORE.deductFIFO = function (product, store, qty, reason) {
+    const plan = CORE.planFIFO(product, store, qty);
+
+    CORE.applyFIFO(product, store, plan, reason || "SALE");
+
+    return plan.allocations;
+  };
+
+  /* =====================================================
+     RESTORE ALLOCATIONS
+  ===================================================== */
+
+  CORE.restoreAllocations = function (
+    product,
+    store,
+    allocations,
+    reason
+  ) {
+    const data = getStoreData(product, store);
+
+    if (!Array.isArray(allocations)) {
+      throw new Error("Restore Allocation Array প্রয়োজন।");
+    }
+
+    const snapshot = clone(data);
+
+    try {
+      const seen = new Set();
+
+      allocations.forEach(function (item) {
+        if (!item || !item.batchId || seen.has(item.batchId)) {
+          throw new Error("Restore Allocation অবৈধ বা Duplicate।");
+        }
+
+        seen.add(item.batchId);
+
+        const batch = data.batches.find(
+          entry => batchId(entry) === String(item.batchId)
+        );
+
+        if (!batch) {
+          throw new Error("Restore Batch পাওয়া যায়নি: " + item.batchId);
+        }
+
+        const qty = number(item.qty);
+
+        if (!Number.isFinite(qty) || qty <= 0) {
+          throw new Error("Restore Qty অবৈধ।");
+        }
+
+        setQty(batch, getQty(batch) + qty);
+
+        data.stockHistory.push({
+          type: "RESTORE",
+          reason: reason || "RESTORE",
+          batchId: item.batchId,
+          originalBatchId: item.originalBatchId || "",
+          qty: qty,
+          date: nowISO()
+        });
+      });
+
+      data.history = data.stockHistory;
+      return true;
+
+    } catch (error) {
+      product.storeStocks[store] = snapshot;
+      throw error;
+    }
+  };
+
+  /* =====================================================
+     ADD STOCK
+  ===================================================== */
+
+  CORE.addStock = function (
+    product,
+    qty,
+    cost,
+    date,
+    supplier,
+    store,
+    purchaseId
+  ) {
+    store = store || "main";
+
+    const amount = number(qty);
+    const unitCost = number(cost);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("সঠিক Stock Qty দিন।");
+    }
+
+    if (!Number.isFinite(unitCost) || unitCost < 0) {
+      throw new Error("সঠিক Purchase Cost দিন।");
+    }
+
+    if (!validStore(store)) throw new Error("অজানা Store।");
+
+    const data = getStoreData(product, store);
+
+    const used = allBatchIds(CORE.getProducts());
+    allBatchIds([product]).forEach(id => used.add(id));
+
+    let id = makeId("BATCH");
+
+    while (used.has(id)) {
+      id = makeId("BATCH");
+    }
+
+    const batch = {
+      batchId: id,
+      originalBatchId: id,
+
+      transferBatchId: "",
+      transferId: "",
+      sourceBatchId: "",
+
+      lineageStatus: "verified",
+
+      qty: amount,
+      remainingQty: amount,
+      quantity: amount,
+
+      cost: unitCost,
+      purchasePrice: unitCost,
+
+      date: date || "",
+      supplier: supplier || "",
+      purchaseId: purchaseId || "",
+
+      source: "purchase",
+      createdAt: nowISO()
+    };
+
+    data.batches.push(batch);
+
+    data.stockHistory.push({
+      type: "IN",
+      reason: "PURCHASE",
+      batchId: id,
+      originalBatchId: id,
+      qty: amount,
+      cost: unitCost,
+      date: nowISO()
+    });
+
+    data.history = data.stockHistory;
+
+    return batch;
+  };
+
+  /* =====================================================
+     TRANSFER STOCK
+  ===================================================== */
+
+  CORE.transferStock = function (
+    product,
+    fromStore,
+    toStore,
+    qty
+  ) {
+    if (
+      !validStore(fromStore) ||
+      !validStore(toStore) ||
+      fromStore === toStore
+    ) {
+      throw new Error("Transfer Store নির্বাচন সঠিক নয়।");
+    }
+
+    const amount = number(qty);
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new Error("Transfer Qty সঠিক নয়।");
+    }
+
+    const snapshot = clone(product);
+
+    try {
+      const id = productId(product);
+
+      if (!id) throw new Error("Product ID নেই।");
+
+      const products = CORE.getProducts();
+      assertUniqueProductIds(products);
+
+      const matches = products.filter(p => productId(p) === id);
+
+      if (matches.length !== 1) {
+        throw new Error("Product ID-এর একাধিক বা অনুপস্থিত রেকর্ড রয়েছে।");
+      }
+
+      const plan = CORE.planFIFO(product, fromStore, amount);
+
+      const usedIds = allBatchIds(products);
+      allBatchIds([product]).forEach(value => usedIds.add(value));
+
+      const transferId = makeId("TRANSFER");
+
+      CORE.applyFIFO(product, fromStore, plan, "STORE_TRANSFER_OUT");
+
+      const sourceData = getStoreData(product, fromStore);
+      const destinationData = getStoreData(product, toStore);
+
+      const destinationBatches = [];
+
+      plan.allocations.forEach(function (allocation) {
+        const source = sourceData.batches.find(
+          item => batchId(item) === allocation.batchId
+        );
+
+        if (!source) throw new Error("Source Batch পাওয়া যায়নি।");
+
+        const lineage = CORE.validateBatchLineage(product, source);
+
+        if (
+          !lineage.valid ||
+          lineage.originalBatchId !== allocation.originalBatchId
+        ) {
+          throw new Error("Source Batch Lineage যাচাই ব্যর্থ।");
+        }
+
+        let transferBatchId = makeId("TBATCH");
+
+        while (usedIds.has(transferBatchId)) {
+          transferBatchId = makeId("TBATCH");
+        }
+
+        usedIds.add(transferBatchId);
+
+        const destination = {
+          batchId: transferBatchId,
+          originalBatchId: lineage.originalBatchId,
+
+          transferBatchId: transferBatchId,
+          transferId: transferId,
+          sourceBatchId: allocation.batchId,
+
+          qty: allocation.qty,
+          remainingQty: allocation.qty,
+          quantity: allocation.qty,
+
+          cost: allocation.cost,
+          purchasePrice: allocation.cost,
+
+          date: source.date || "",
+          supplier: source.supplier || "",
+          purchaseId: source.purchaseId || "",
+
+          source: "transfer",
+          fromStore: fromStore,
+          toStore: toStore,
+
+          lineageStatus: "verified",
+          createdAt: nowISO()
+        };
+
+        destinationData.batches.push(destination);
+        destinationBatches.push(clone(destination));
+      });
+
+      sourceData.stockHistory.push({
+        type: "TRANSFER_OUT",
+        transferId: transferId,
+        from: fromStore,
+        to: toStore,
+        qty: amount,
+        allocations: clone(plan.allocations),
+        date: nowISO()
+      });
+
+      destinationData.stockHistory.push({
+        type: "TRANSFER_IN",
+        transferId: transferId,
+        from: fromStore,
+        to: toStore,
+        qty: amount,
+        batchIds: destinationBatches.map(item => item.batchId),
+        date: nowISO()
+      });
+
+      sourceData.history = sourceData.stockHistory;
+      destinationData.history = destinationData.stockHistory;
+
+      const record = {
+        transferId: transferId,
+        productId: id,
+        from: fromStore,
+        to: toStore,
+        qty: amount,
+        allocations: clone(plan.allocations),
+        destinationBatches: destinationBatches,
+        date: nowISO(),
+        status: "completed"
+      };
+
+      const integrity = CORE.validateStoreIntegrity(product);
+
+      if (!integrity.valid) {
+        throw new Error(
+          "Transfer-এর পর Integrity ব্যর্থ: " +
+          integrity.issues[0].reason
+        );
+      }
+
+      if (integrity.lineageIssues.length) {
+        throw new Error(
+          "Transfer-এর পর Batch Lineage যাচাই ব্যর্থ।"
+        );
+      }
+
+      assertUniqueBatchIds(products.map(
+        p => productId(p) === id ? product : p
+      ));
+
+      return record;
+
+    } catch (error) {
+      Object.keys(product).forEach(key => delete product[key]);
+      Object.assign(product, clone(snapshot));
+      throw error;
+    }
+  };
+
+  /* =====================================================
+     SAVE TRANSFER TRANSACTION
+  ===================================================== */
+
+  CORE.saveTransferTransaction = function (products, transfers) {
+    if (!Array.isArray(products) || !Array.isArray(transfers)) {
+      throw new Error("Products ও Transfers Array হতে হবে।");
+    }
+
+    assertUniqueProductIds(products);
+    assertUniqueBatchIds(products);
+
+    const transferIds = new Set();
+
+    transfers.forEach(function (item) {
+      if (!item || !item.transferId) {
+        throw new Error("Transfer Record-এ Transfer ID নেই।");
+      }
+
+      if (transferIds.has(item.transferId)) {
+        throw new Error("Duplicate Transfer ID: " + item.transferId);
+      }
+
+      transferIds.add(item.transferId);
+    });
+
+    const oldProducts = localStorage.getItem(PRODUCT_KEY);
+    const oldTransfers = localStorage.getItem(TRANSFER_KEY);
+
+    const newProducts = JSON.stringify(products);
+    const newTransfers = JSON.stringify(transfers);
+
+    try {
+      localStorage.setItem(PRODUCT_KEY, newProducts);
+
+      if (localStorage.getItem(PRODUCT_KEY) !== newProducts) {
+        throw new Error("Products Save Verification ব্যর্থ।");
+      }
+
+      localStorage.setItem(TRANSFER_KEY, newTransfers);
+
+      if (localStorage.getItem(TRANSFER_KEY) !== newTransfers) {
+        throw new Error("Transfers Save Verification ব্যর্থ।");
+      }
+
+      const checkProducts = JSON.parse(localStorage.getItem(PRODUCT_KEY));
+      const checkTransfers = JSON.parse(localStorage.getItem(TRANSFER_KEY));
+
+      if (
+        !Array.isArray(checkProducts) ||
+        !Array.isArray(checkTransfers)
+      ) {
+        throw new Error("Final Transaction Verification ব্যর্থ।");
+      }
+
+      assertUniqueProductIds(checkProducts);
+      assertUniqueBatchIds(checkProducts);
+
+      return {
+        success: true,
+        atomic: false,
+        verified: true
+      };
+
+    } catch (error) {
+      const rollbackErrors = [];
+
+      try {
+        restoreRaw(PRODUCT_KEY, oldProducts);
+      } catch (e) {
+        rollbackErrors.push(e.message);
+      }
+
+      try {
+        restoreRaw(TRANSFER_KEY, oldTransfers);
+      } catch (e) {
+        rollbackErrors.push(e.message);
+      }
+
+      if (rollbackErrors.length) {
+        throw new Error(
+          "Transaction ব্যর্থ এবং Rollback অসম্পূর্ণ: " +
+          rollbackErrors.join(" | ")
+        );
+      }
+
+      throw new Error(
+        "Transaction বাতিল। আগের ডেটা পুনরুদ্ধার হয়েছে। " +
+        error.message
+      );
+    }
+  };
+
+  /* =====================================================
+     VERIFIED BACKUP
+  ===================================================== */
+
+  CORE.createBackup = function () {
+    const productRaw = localStorage.getItem(PRODUCT_KEY);
+    const transferRaw = localStorage.getItem(TRANSFER_KEY);
+
+    if (productRaw === null) {
+      throw new Error("Products ডেটা নেই। Backup বন্ধ।");
+    }
+
+    const products = JSON.parse(productRaw);
+    const transfers = transferRaw === null ? [] : JSON.parse(transferRaw);
+
+    if (!Array.isArray(products) || !Array.isArray(transfers)) {
+      throw new Error("Backup-এর মূল ডেটা সঠিক নয়।");
+    }
+
+    const backupProducts = JSON.stringify(products);
+    const backupTransfers = JSON.stringify(transfers);
+
+    localStorage.setItem(BACKUP_PRODUCT_KEY, backupProducts);
+    localStorage.setItem(BACKUP_TRANSFER_KEY, backupTransfers);
+
+    if (
+      localStorage.getItem(BACKUP_PRODUCT_KEY) !== backupProducts ||
+      localStorage.getItem(BACKUP_TRANSFER_KEY) !== backupTransfers
+    ) {
+      throw new Error("Backup Verification ব্যর্থ। Migration বন্ধ।");
+    }
+
+    if (
+      !Array.isArray(JSON.parse(localStorage.getItem(BACKUP_PRODUCT_KEY))) ||
+      !Array.isArray(JSON.parse(localStorage.getItem(BACKUP_TRANSFER_KEY)))
+    ) {
+      throw new Error("Backup Final Verification ব্যর্থ।");
     }
 
     return {
       success: true,
-      existed: false,
-      key: BACKUP_KEY
+      products: products.length,
+      transfers: transfers.length,
+      createdAt: nowISO(),
+      verified: true
     };
+  };
+
+  /* =====================================================
+     MIGRATION INSPECTION
+  ===================================================== */
+
+  function hasCompleteStructure(product) {
+    if (!isObject(product) || !isObject(product.storeStocks)) return false;
+
+    return STORES.every(function (store) {
+      const data = product.storeStocks[store];
+
+      return isObject(data) &&
+        Array.isArray(data.batches) &&
+        (
+          Array.isArray(data.stockHistory) ||
+          Array.isArray(data.history)
+        );
+    });
   }
 
-  /* =====================================
-     APPROVED MIGRATION
-     Call only after reviewing preview.
-  ===================================== */
+  function inspectProduct(product, index) {
+    const issues = [];
 
-  function migrateWithBackup() {
-    const report = previewMigration();
-
-    if (report.issues.length > 0) {
-      throw new Error(
-        "মাইগ্রেশন বন্ধ: পুরোনো ডেটায় " +
-        report.issues.length +
-        "টি সমস্যা পাওয়া গেছে। আগে যাচাই করুন।"
-      );
+    if (!isObject(product)) {
+      return { index: index, issues: ["Product তথ্য সঠিক নয়।"] };
     }
 
-    const backup = createBackup();
-
-    if (!backup.success) {
-      throw new Error("ব্যাকআপ নিশ্চিত করা যায়নি।");
+    if (!productId(product)) {
+      issues.push("Product ID নেই।");
     }
 
+    if (hasCompleteStructure(product)) {
+      const integrity = CORE.validateStoreIntegrity(product);
+
+      integrity.issues.forEach(item => issues.push(item.reason));
+
+      return { index: index, issues: issues };
+    }
+
+    if (product.storeStocks) {
+      issues.push("আংশিক Store Structure পাওয়া গেছে; স্বয়ংক্রিয় মেরামত হবে না।");
+      return { index: index, issues: issues };
+    }
+
+    let stockInfo = { exists: false, value: 0 };
+
+    try {
+      stockInfo = getLegacyStockInfo(product);
+    } catch (error) {
+      issues.push(error.message);
+    }
+
+    const batches = Array.isArray(product.batches) ? product.batches : [];
+
+    batches.forEach(function (batch, i) {
+      try {
+        validateLegacyBatch(batch);
+      } catch (error) {
+        issues.push("Legacy Batch " + (i + 1) + ": " + error.message);
+      }
+    });
+
+    if (batches.length) {
+      try {
+        const total = legacyBatchTotal(batches);
+
+        if (stockInfo.exists && Math.abs(total - stockInfo.value) > 0.000001) {
+          issues.push(
+            "Legacy Batch মোট Qty (" + total +
+            ") এবং Product Stock (" + stockInfo.value +
+            ") মেলে না।"
+          );
+        }
+      } catch (error) {
+        issues.push(error.message);
+      }
+    }
+
+    return { index: index, issues: issues };
+  }
+
+  CORE.previewMigration = function () {
+    const products = CORE.getProducts();
+
+    const report = {
+      totalProducts: products.length,
+      alreadyMigrated: 0,
+      needsMigration: 0,
+      ready: 0,
+      blocked: 0,
+      oldBatchCount: 0,
+      oldStockQty: 0,
+      openingStockQty: 0,
+      unresolvedLineage: 0,
+      issues: [],
+      canMigrate: false
+    };
+
+    const productIds = new Set();
+    const batchIds = new Set();
+
+    products.forEach(function (product, index) {
+      if (hasCompleteStructure(product)) {
+        report.alreadyMigrated++;
+      } else {
+        report.needsMigration++;
+      }
+
+      const inspected = inspectProduct(product, index);
+
+      if (inspected.issues.length) {
+        report.blocked++;
+
+        inspected.issues.forEach(function (reason) {
+          report.issues.push({
+            productIndex: index,
+            productId: productId(product),
+            reason: reason,
+            message: reason
+          });
+        });
+      } else {
+        report.ready++;
+      }
+
+      const pid = productId(product);
+
+      if (pid && productIds.has(pid)) {
+        report.issues.push({
+          productIndex: index,
+          productId: pid,
+          reason: "Duplicate Product ID।",
+          message: "Duplicate Product ID।"
+        });
+      }
+
+      if (pid) productIds.add(pid);
+
+      if (!hasCompleteStructure(product) && isObject(product)) {
+        try {
+          const stock = getLegacyStockInfo(product);
+          const batches = Array.isArray(product.batches) ? product.batches : [];
+
+          report.oldBatchCount += batches.length;
+
+          if (batches.length) {
+            report.oldStockQty += legacyBatchTotal(batches);
+          } else {
+            report.oldStockQty += stock.value;
+            report.openingStockQty += stock.value;
+          }
+        } catch (error) {
+          // The inspection issue is already reported.
+        }
+
+        (Array.isArray(product.batches) ? product.batches : [])
+          .forEach(function (batch) {
+            if (
+              hasTransferMarkers(batch) &&
+              (
+                !batch.originalBatchId ||
+                !batch.sourceBatchId ||
+                !batch.transferBatchId ||
+                !batch.transferId
+              )
+            ) {
+              report.unresolvedLineage++;
+            }
+          });
+      }
+
+      if (hasCompleteStructure(product)) {
+        STORES.forEach(function (store) {
+          const data = product.storeStocks[store];
+
+          if (!data || !Array.isArray(data.batches)) return;
+
+          data.batches.forEach(function (batch) {
+            const id = batchId(batch);
+
+            if (id && batchIds.has(id)) {
+              report.issues.push({
+                productIndex: index,
+                productId: pid,
+                reason: "Duplicate Batch ID: " + id,
+                message: "Duplicate Batch ID: " + id
+              });
+            }
+
+            if (id) batchIds.add(id);
+          });
+        });
+      }
+    });
+
+    report.blocked = Math.max(
+      report.blocked,
+      report.issues.length ? 1 : 0
+    );
+
+    report.canMigrate =
+      report.issues.length === 0 &&
+      report.needsMigration > 0;
+
+    return report;
+  };
+
+  /* =====================================================
+     LEGACY CONVERSION
+  ===================================================== */
+
+  function convertLegacyProduct(product) {
+    if (hasCompleteStructure(product)) {
+      const convertedReady = clone(product);
+
+      STORES.forEach(function (store) {
+        const data = convertedReady.storeStocks[store];
+
+        if (!Array.isArray(data.stockHistory)) {
+          data.stockHistory = clone(data.history || []);
+        }
+
+        data.history = data.stockHistory;
+      });
+
+      return convertedReady;
+    }
+
+    if (product.storeStocks) {
+      throw new Error("আংশিক Store Structure Migration করা যাবে না।");
+    }
+
+    const stockInfo = getLegacyStockInfo(product);
+    const qty = stockInfo.value;
+
+    const legacyBatches = Array.isArray(product.batches)
+      ? product.batches
+      : [];
+
+    const mainBatches = [];
+
+    if (legacyBatches.length) {
+      const total = legacyBatchTotal(legacyBatches);
+
+      if (
+        stockInfo.exists &&
+        Math.abs(total - qty) > 0.000001
+      ) {
+        throw new Error("Legacy Batch Qty ও Product Stock মেলে না।");
+      }
+
+      legacyBatches.forEach(function (oldBatch) {
+        validateLegacyBatch(oldBatch);
+
+        const batch = clone(oldBatch);
+        let id = batchId(batch);
+
+        if (!id) {
+          if (hasTransferMarkers(batch)) {
+            throw new Error("Transfer Batch ID নেই; অনুমান করা যাবে না।");
+          }
+
+          id = makeId("LEGACY");
+          batch.batchId = id;
+        }
+
+        if (!hasTransferMarkers(batch)) {
+          if (
+            batch.originalBatchId &&
+            String(batch.originalBatchId) !== id
+          ) {
+            throw new Error("Legacy Original Batch ID-তে অমিল।");
+          }
+
+          batch.originalBatchId = id;
+          batch.lineageStatus = "verified";
+        } else {
+          batch.lineageStatus = "legacy-unresolved";
+        }
+
+        const q = getQty(batch);
+        const cost = getCost(batch);
+
+        setQty(batch, q);
+        batch.cost = cost;
+        batch.purchasePrice = cost;
+
+        mainBatches.push(batch);
+      });
+    } else if (qty > 0) {
+      const rawCost =
+        product.purchasePrice !== undefined
+          ? product.purchasePrice
+          : product.purchasePricePerUnit;
+
+      const cost = number(rawCost);
+
+      if (!Number.isFinite(cost) || cost < 0) {
+        throw new Error("Opening Stock-এর Cost যাচাই করা যায়নি।");
+      }
+
+      const id = makeId("OPENING");
+
+      mainBatches.push({
+        batchId: id,
+        originalBatchId: id,
+
+        transferBatchId: "",
+        transferId: "",
+        sourceBatchId: "",
+
+        qty: qty,
+        remainingQty: qty,
+        quantity: qty,
+
+        cost: cost,
+        purchasePrice: cost,
+
+        date: "",
+        supplier: "আগের স্টক - সরবরাহকারী অজানা",
+        purchaseId: "",
+
+        source: "opening",
+        legacyOpeningStock: true,
+        lineageStatus: "verified",
+        createdAt: nowISO()
+      });
+    }
+
+    const converted = clone(product);
+
+    converted.storeStocks = {
+      main: {
+        batches: mainBatches,
+        stockHistory: [{
+          type: "MIGRATION",
+          reason: "LEGACY_DATA_CONVERSION",
+          date: nowISO()
+        }],
+        history: []
+      },
+
+      reserved: {
+        batches: [],
+        stockHistory: [],
+        history: []
+      }
+    };
+
+    converted.storeStocks.main.history =
+      converted.storeStocks.main.stockHistory;
+
+    converted.storeStocks.reserved.history =
+      converted.storeStocks.reserved.stockHistory;
+
+    return converted;
+  }
+
+  /* =====================================================
+     MIGRATION WITH BACKUP
+  ===================================================== */
+
+  CORE.migrateWithBackup = function () {
     const originalRaw = localStorage.getItem(PRODUCT_KEY);
 
     if (originalRaw === null) {
-      throw new Error("পণ্যের ডেটা পাওয়া যায়নি।");
+      throw new Error("Products ডেটা নেই।");
+    }
+
+    const report = CORE.previewMigration();
+
+    if (report.issues.length || report.blocked > 0) {
+      throw new Error(
+        "Migration বন্ধ। " + report.issues.length +
+        "টি সমস্যা রয়েছে। আগে সমাধান করুন।"
+      );
+    }
+
+    if (!report.needsMigration) {
+      return {
+        success: true,
+        migrated: 0,
+        message: "Migration প্রয়োজন নেই।"
+      };
+    }
+
+    const backup = CORE.createBackup();
+
+    if (!backup.success || !backup.verified) {
+      throw new Error("Verified Backup ছাড়া Migration করা যাবে না।");
+    }
+
+    if (localStorage.getItem(PRODUCT_KEY) !== originalRaw) {
+      throw new Error("Backup-এর সময় মূল ডেটা পরিবর্তিত হয়েছে। Migration বন্ধ।");
     }
 
     const products = JSON.parse(originalRaw);
-    const migrated = [];
 
-    products.forEach(original => {
-      const product = deepCopy(original);
+    const converted = products.map(convertLegacyProduct);
 
-      // আগে থেকেই সম্পূর্ণ নতুন কাঠামো থাকলে অপরিবর্তিত।
-      if (hasCompleteStoreStructure(product)) {
-        migrated.push(product);
-        return;
+    assertUniqueProductIds(converted);
+    assertUniqueBatchIds(converted);
+
+    converted.forEach(function (product) {
+      const integrity = CORE.validateStoreIntegrity(product);
+
+      if (!integrity.valid) {
+        throw new Error("Migration-এর পর Integrity ব্যর্থ।");
       }
-
-      const store = product.storeLocation === "reserved"
-        ? "reserved"
-        : "main";
-
-      const oldBatches = Array.isArray(product.batches)
-        ? product.batches
-        : [];
-
-      const converted = oldBatches.map(batch => {
-        const result = getLegacyBatchQty(batch);
-
-        return {
-          ...batch,
-          batchId: batch.batchId || makeId("BATCH"),
-          qty: result.qty,
-          cost: Math.max(
-            0,
-            number(
-              batch.cost !== undefined
-                ? batch.cost
-                : batch.purchasePrice
-            )
-          ),
-          date: batch.date || "",
-          supplier: batch.supplier || "",
-          purchaseId: batch.purchaseId || "",
-          createdAt: batch.createdAt || ""
-        };
-      });
-
-      // পুরোনো ব্যাচ না থাকলেই শুধু opening stock।
-      if (oldBatches.length === 0) {
-        const opening = getLegacyStock(product);
-
-        if (opening.qty > 0) {
-          converted.push({
-            batchId: makeId("OPENING"),
-            qty: opening.qty,
-            cost: Math.max(0, number(product.purchasePrice)),
-            date: new Date().toISOString().slice(0, 10),
-            supplier: "আগের স্টক",
-            purchaseId: "",
-            createdAt: new Date().toISOString(),
-            source: "opening"
-          });
-        }
-      }
-
-      const oldHistory = Array.isArray(product.stockHistory)
-        ? deepCopy(product.stockHistory)
-        : [];
-
-      product.storeStocks = {
-        main: emptyStore(),
-        reserved: emptyStore()
-      };
-
-      product.storeStocks[store].batches = converted;
-      product.storeStocks[store].stockHistory = oldHistory;
-
-      // পুরোনো তথ্য আলাদা করে রাখা হবে।
-      product.legacyBatches = deepCopy(oldBatches);
-      product.legacyStockHistory = oldHistory;
-
-      product.storeMigrationVersion = 1;
-      product.storeMigrationDate = new Date().toISOString();
-
-      migrated.push(product);
     });
 
     try {
-      saveProducts(migrated);
+      const newRaw = JSON.stringify(converted);
+
+      localStorage.setItem(PRODUCT_KEY, newRaw);
+
+      if (localStorage.getItem(PRODUCT_KEY) !== newRaw) {
+        throw new Error("Migration Save Verification ব্যর্থ।");
+      }
+
+      const saved = JSON.parse(localStorage.getItem(PRODUCT_KEY));
+
+      if (!Array.isArray(saved) || saved.length !== converted.length) {
+        throw new Error("Migration Final Verification ব্যর্থ।");
+      }
+
+      assertUniqueProductIds(saved);
+      assertUniqueBatchIds(saved);
+
+      let unresolved = 0;
+
+      saved.forEach(function (product) {
+        getAllBatches(product).forEach(function (entry) {
+          if (CORE.getLineageStatus(entry.batch, product) !== "verified") {
+            unresolved++;
+          }
+        });
+      });
 
       return {
         success: true,
-        backupKey: BACKUP_KEY,
-        migratedProducts: report.needsMigration,
-        totalProducts: migrated.length
+        migrated: report.needsMigration,
+        totalProducts: saved.length,
+        backupVerified: true,
+        verified: true,
+        unresolvedLineage: unresolved
       };
 
     } catch (error) {
-      // সংরক্ষণ ব্যর্থ হলে আগের মূল ডেটা ফেরত।
       try {
-        localStorage.setItem(PRODUCT_KEY, originalRaw);
-      } catch (restoreError) {
-        console.error("Migration Rollback Error:", restoreError);
+        restoreRaw(PRODUCT_KEY, originalRaw);
+      } catch (rollbackError) {
+        throw new Error(
+          "Migration ব্যর্থ এবং Original Data Rollback যাচাই হয়নি: " +
+          rollbackError.message
+        );
       }
 
       throw new Error(
-        "মাইগ্রেশন সংরক্ষণ ব্যর্থ হয়েছে। " +
-        "মূল ডেটা ফেরত দেওয়ার চেষ্টা করা হয়েছে।"
+        "Migration বাতিল। Original Data পুনরুদ্ধার হয়েছে। " +
+        error.message
       );
     }
-  }
+  };
 
-  /* =====================================
-     TRANSFER RECORDS
-  ===================================== */
+  /* =====================================================
+     EXPORT
+  ===================================================== */
 
-  function getTransfers() {
-    return readArray(TRANSFER_KEY);
-  }
-
-  function saveTransfers(transfers) {
-    return saveArray(TRANSFER_KEY, transfers);
-  }
-
-  /* =====================================
-     PUBLIC API
-  ===================================== */
-
-  window.CMStockCore = Object.freeze({
-    version: VERSION,
-
-    getProducts,
-    saveProducts,
-
-    ensureProduct,
-    getStoreData,
-    getBatches,
-
-    getStock,
-    getAverageCost,
-
-    addStock,
-    deductFIFO,
-    restoreAllocations,
-
-    transferStock,
-
-    getTransfers,
-    saveTransfers,
-
-    previewMigration,
-    createBackup,
-    migrateWithBackup,
-
-    getStores: function () {
-      return [...STORES];
-    }
-  });
+  window.CMStockCore = CORE;
 
 })(window);
