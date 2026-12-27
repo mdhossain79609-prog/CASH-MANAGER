@@ -4,22 +4,151 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+
   <title>CASH MANAGER - স্টোর ব্যবস্থাপনা</title>
 
   <link rel="stylesheet" href="../css/style.css">
   <link rel="stylesheet" href="../css/storage.css">
+
+  <style>
+    [hidden] {
+      display: none !important;
+    }
+
+    .storage-container {
+      padding: 14px;
+    }
+
+    .storage-menu {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .storage-card {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      padding: 16px 10px;
+      border: 1px solid #dce4ef;
+      border-radius: 12px;
+      background: #fff;
+      color: #17365d;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .storage-card span {
+      display: block;
+      font-size: 28px;
+      margin-bottom: 8px;
+    }
+
+    .storage-card h3 {
+      margin: 5px 0;
+      font-size: 16px;
+    }
+
+    .storage-card p {
+      margin: 5px 0 0;
+      font-size: 12px;
+    }
+
+    .storage-panel {
+      margin-top: 18px;
+      padding: 12px;
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid #dce4ef;
+    }
+
+    .storage-panel input,
+    .storage-panel select {
+      width: 100%;
+      box-sizing: border-box;
+      min-height: 42px;
+      padding: 9px;
+      margin: 7px 0 12px;
+    }
+
+    .storage-panel button {
+      min-height: 40px;
+      padding: 8px 14px;
+      margin: 5px 4px 5px 0;
+      border: 0;
+      border-radius: 8px;
+      background: #073477;
+      color: white;
+      cursor: pointer;
+    }
+
+    .storage-panel table {
+      border-collapse: collapse;
+    }
+
+    .storage-panel th,
+    .storage-panel td {
+      padding: 9px;
+      border: 1px solid #dce4ef;
+      text-align: left;
+      vertical-align: middle;
+      font-size: 13px;
+    }
+
+    .storage-panel th {
+      background: #edf3fb;
+    }
+
+    @media (max-width: 420px) {
+      .storage-menu {
+        gap: 8px;
+      }
+
+      .storage-card {
+        padding: 12px 6px;
+      }
+
+      .storage-card h3 {
+        font-size: 14px;
+      }
+    }
+  </style>
 </head>
 
 <body>
 
 <header class="topbar">
-  <h2>CASH MANAGER</h2>
-  <p>স্টোর ব্যবস্থাপনা</p>
+  <a href="../index.html"
+     aria-label="হোম পেজে ফিরে যান"
+     style="
+       display:inline-flex;
+       align-items:center;
+       justify-content:center;
+       width:40px;
+       height:40px;
+       margin-right:10px;
+       border-radius:9px;
+       background:#e8f1ff;
+       color:#073477;
+       text-decoration:none;
+       font-size:24px;
+       font-weight:bold;
+     ">←</a>
+
+  <div>
+    <h2>CASH MANAGER</h2>
+    <p>স্টোর ব্যবস্থাপনা</p>
+  </div>
 </header>
 
 <main class="storage-container">
 
   <h2>পণ্য ও স্টোর ব্যবস্থাপনা</h2>
+
+  <!-- STORAGE MENU -->
 
   <section class="storage-menu">
 
@@ -29,31 +158,41 @@
       <p>নতুন পণ্য শনাক্ত ও নিবন্ধন করুন</p>
     </a>
 
-    <button class="storage-card" onclick="CMOpenStore('main')">
+    <button type="button"
+            class="storage-card"
+            onclick="CMOpenStore('main')">
       <span>🏬</span>
       <h3>মেইন স্টোর</h3>
-      <p>মেইন স্টোরের পণ্য ও হিসাব</p>
+      <p>ক্যাটাগরি অনুযায়ী পণ্য ও হিসাব</p>
     </button>
 
-    <button class="storage-card" onclick="CMOpenStore('reserved')">
+    <button type="button"
+            class="storage-card"
+            onclick="CMOpenStore('reserved')">
       <span>📦</span>
       <h3>সংরক্ষিত স্টোর</h3>
       <p>আলাদা সংরক্ষিত পণ্য ও হিসাব</p>
     </button>
 
-    <button class="storage-card" onclick="CMOpenTransfer()">
+    <button type="button"
+            class="storage-card"
+            onclick="CMOpenTransfer()">
       <span>🔄</span>
       <h3>পণ্য ট্রান্সফার</h3>
-      <p>এক স্টোর থেকে অন্য স্টোরে পণ্য পাঠান</p>
+      <p>এক স্টোর থেকে অন্য স্টোরে পাঠান</p>
     </button>
 
   </section>
 
   <!-- MAIN STORE -->
 
-  <section id="mainStorePanel" class="storage-panel" hidden>
+  <section id="mainStorePanel"
+           class="storage-panel"
+           hidden>
 
-    <h2>মেইন স্টোর</h2>
+    <h2>🏬 মেইন স্টোর</h2>
+
+    <p>ক্যাটাগরি অনুযায়ী নিবন্ধিত পণ্যের তালিকা</p>
 
     <div class="storage-toolbar">
       <input
@@ -66,15 +205,21 @@
 
     <div id="mainStoreProducts"></div>
 
-    <button onclick="CMClosePanels()">ফিরে যান</button>
+    <button type="button" onclick="CMClosePanels()">
+      ফিরে যান
+    </button>
 
   </section>
 
   <!-- RESERVED STORE -->
 
-  <section id="reservedStorePanel" class="storage-panel" hidden>
+  <section id="reservedStorePanel"
+           class="storage-panel"
+           hidden>
 
-    <h2>সংরক্ষিত স্টোর</h2>
+    <h2>📦 সংরক্ষিত স্টোর</h2>
+
+    <p>সংরক্ষিত পণ্যের তালিকা ও পরিমাণ</p>
 
     <div class="storage-toolbar">
       <input
@@ -87,53 +232,67 @@
 
     <div id="reservedStoreProducts"></div>
 
-    <button onclick="CMClosePanels()">ফিরে যান</button>
+    <button type="button" onclick="CMClosePanels()">
+      ফিরে যান
+    </button>
 
   </section>
 
   <!-- TRANSFER -->
 
-  <section id="transferPanel" class="storage-panel" hidden>
+  <section id="transferPanel"
+           class="storage-panel"
+           hidden>
 
-    <h2>পণ্য ট্রান্সফার</h2>
+    <h2>🔄 পণ্য ট্রান্সফার</h2>
 
     <label for="transferFrom">যেখান থেকে:</label>
+
     <select id="transferFrom">
       <option value="main">মেইন স্টোর</option>
       <option value="reserved">সংরক্ষিত স্টোর</option>
     </select>
 
     <label for="transferTo">যেখানে:</label>
+
     <select id="transferTo">
       <option value="reserved">সংরক্ষিত স্টোর</option>
       <option value="main">মেইন স্টোর</option>
     </select>
 
     <label for="transferProduct">পণ্য নির্বাচন:</label>
+
     <select id="transferProduct">
       <option value="">পণ্য নির্বাচন করুন</option>
     </select>
 
     <label for="transferQty">পরিমাণ:</label>
+
     <input
       type="number"
       id="transferQty"
-      min="1"
+      min="0.001"
+      step="any"
       placeholder="পরিমাণ লিখুন"
     >
 
-    <button onclick="CMPrepareTransfer()">
+    <button type="button" onclick="CMPrepareTransfer()">
       হস্তান্তর ভাউচার তৈরি
     </button>
 
     <div id="transferPreview"></div>
 
-    <button onclick="CMClosePanels()">ফিরে যান</button>
+    <button type="button" onclick="CMClosePanels()">
+      ফিরে যান
+    </button>
 
   </section>
 
 </main>
 
+<!-- প্রথমে Stock Core, তারপর Storage -->
+
+<script src="../js/stock-core.js"></script>
 <script src="../js/storage.js"></script>
 
 </body>
