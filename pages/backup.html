@@ -1,1 +1,138 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CASH MANAGER - Data Backup</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f6fb;
+  padding: 18px;
+  color: #172033;
+}
+.panel {
+  max-width: 520px;
+  margin: 25px auto;
+  padding: 20px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 3px 15px #0001;
+}
+h2 { margin-top: 0; }
+button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 14px;
+  border: 0;
+  border-radius: 9px;
+  background: #0755a5;
+  color: white;
+  font-size: 16px;
+}
+#status {
+  margin-top: 16px;
+  white-space: pre-wrap;
+  line-height: 1.7;
+}
+.note {
+  color: #596579;
+  font-size: 14px;
+  line-height: 1.6;
+}
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <h2>CASH MANAGER</h2>
+  <h3>নিরাপদ ডেটা ব্যাকআপ</h3>
+
+  <p class="note">
+    এই পৃষ্ঠা আপনার বর্তমান পণ্য ও ট্রান্সফার ডেটা পড়ে
+    একটি JSON ব্যাকআপ তৈরি করবে। মূল ডেটা পরিবর্তন বা মুছে ফেলবে না।
+  </p>
+
+  <button onclick="createBackup()">
+    ব্যাকআপ তৈরি ও ডাউনলোড
+  </button>
+
+  <div id="status">ব্যাকআপ তৈরির জন্য প্রস্তুত।</div>
+</div>
+
+<script>
+"use strict";
+
+function createBackup() {
+  const status = document.getElementById("status");
+
+  try {
+    const productsRaw = localStorage.getItem("cm_products");
+    const transfersRaw = localStorage.getItem("cm_transfers");
+
+    if (!productsRaw) {
+      throw new Error("cm_products ডেটা পাওয়া যায়নি।");
+    }
+
+    const products = JSON.parse(productsRaw);
+    const transfers = transfersRaw
+      ? JSON.parse(transfersRaw)
+      : [];
+
+    if (!Array.isArray(products)) {
+      throw new Error("পণ্যের ডেটার ফরম্যাট সঠিক নয়।");
+    }
+
+    if (!Array.isArray(transfers)) {
+      throw new Error("ট্রান্সফার ডেটার ফরম্যাট সঠিক নয়।");
+    }
+
+    const backup = {
+      app: "CASH MANAGER",
+      backupVersion: "1.0.0",
+      createdAt: new Date().toISOString(),
+      productCount: products.length,
+      transferCount: transfers.length,
+      data: {
+        cm_products: products,
+        cm_transfers: transfers
+      }
+    };
+
+    const json = JSON.stringify(backup, null, 2);
+    const blob = new Blob(
+      [json],
+      { type: "application/json;charset=utf-8" }
+    );
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    const date = new Date().toISOString()
+      .replace(/[:.]/g, "-");
+
+    link.href = url;
+    link.download = "CASH-MANAGER-BACKUP-" + date + ".json";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(() => URL.revokeObjectURL(url), 3000);
+
+    status.textContent =
+      "ব্যাকআপ তৈরি হয়েছে।\n\n" +
+      "পণ্য: " + products.length + "\n" +
+      "ট্রান্সফার রেকর্ড: " + transfers.length + "\n" +
+      "ফাইলের আকার: " + json.length + " অক্ষর\n\n" +
+      "এখন Downloads ফোল্ডারে JSON ফাইলটি খুঁজে দেখুন।";
+  } catch (error) {
+    status.textContent =
+      "ব্যাকআপ তৈরি করা যায়নি:\n" + error.message;
+  }
+}
+</script>
+
+</body>
+</html>
