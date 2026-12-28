@@ -1533,6 +1533,111 @@ function CMShowProductDetails(productId) {
 
     if (modal) modal.style.display = "none";
   }
+   
+
+function CMSelectStorageProduct(input) {
+  if (!input) return;
+
+  const productId = String(input.dataset.productId || "");
+  const store = String(input.dataset.productStore || "");
+
+  if (!STORES.includes(store) || !productId) {
+    alert("পণ্যের পরিচয় সঠিক নয়।");
+    return;
+  }
+
+  if (input.checked) {
+    const matches = getProducts().filter(function (product) {
+      return getProductId(product) === productId;
+    });
+
+    if (matches.length !== 1) {
+      alert("এই Product ID অনন্য নয়। পণ্য নির্বাচন করা যাচ্ছে না।");
+      state.selectedProductId = null;
+      state.selectedProductStore = null;
+      renderStore(store);
+      return;
+    }
+
+    state.selectedProductId = productId;
+    state.selectedProductStore = store;
+
+  } else if (
+    state.selectedProductId === productId &&
+    state.selectedProductStore === store
+  ) {
+    state.selectedProductId = null;
+    state.selectedProductStore = null;
+  }
+
+  renderStore(store);
+}
+
+
+function CMUpdateTransferProducts() {
+  const fromInput = byId("transferFrom");
+  const productInput = byId("transferProduct");
+
+  if (!fromInput || !productInput) return;
+
+  const from = fromInput.value;
+
+  if (!STORES.includes(from)) {
+    productInput.innerHTML =
+      '<option value="">আগে উৎস স্টোর নির্বাচন করুন</option>';
+    return;
+  }
+
+  const previousValue = productInput.value;
+  const products = getStoreProducts(from);
+  const allProducts = getProducts();
+
+  const idCounts = new Map();
+
+  allProducts.forEach(function (product) {
+    const id = getProductId(product);
+
+    if (id) {
+      idCounts.set(id, (idCounts.get(id) || 0) + 1);
+    }
+  });
+
+  let html = '<option value="">পণ্য নির্বাচন করুন</option>';
+
+  products.forEach(function (product) {
+    const id = getProductId(product);
+
+    // অনন্য Product ID ছাড়া ট্রান্সফার তালিকায় দেখানো হবে না।
+    if (!id || idCounts.get(id) !== 1) return;
+
+    try {
+      const stock = getStock(product, from);
+
+      if (stock <= 0) return;
+
+      html +=
+        '<option value="' + escapeHTML(id) + '">' +
+        escapeHTML(getProductName(product)) +
+        ' — স্টক: ' + stock +
+        '</option>';
+
+    } catch (error) {
+      console.warn("ট্রান্সফার পণ্য পড়া যায়নি:", id, error);
+    }
+  });
+
+  productInput.innerHTML = html;
+
+  const stillExists = Array.from(productInput.options).some(
+    function (option) {
+      return option.value === previousValue;
+    }
+  );
+
+  if (stillExists) {
+    productInput.value = previousValue;
+  }
+}
 
  function CMOpenStore(store) {
   if (!STORES.includes(store)) {
