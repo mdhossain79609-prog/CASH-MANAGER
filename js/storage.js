@@ -869,7 +869,6 @@ function renderTable(products, store, type) {
   return html;
 }
 
-  
 function renderStore(store) {
   const outputId = store === "main"
     ? "mainStoreProducts"
@@ -885,14 +884,26 @@ function renderStore(store) {
 
   const output = byId(outputId);
   const toolbar = byId(toolbarId);
+  const searchInput = byId(searchId);
 
   if (!output) return;
 
   try {
+    // Search listener: bind only once
+    if (
+      searchInput &&
+      searchInput.dataset.cmSearchBound !== "true"
+    ) {
+      searchInput.dataset.cmSearchBound = "true";
+
+      searchInput.addEventListener("input", function () {
+        renderStore(store);
+      });
+    }
+
     let products = getStoreProducts(store);
 
     // Search filter
-    const searchInput = byId(searchId);
     const searchText = searchInput
       ? String(searchInput.value || "").trim().toLowerCase()
       : "";
@@ -940,13 +951,6 @@ function renderStore(store) {
       toolbar.innerHTML =
         '<div class="cm-store-toolbar-inner">' +
 
-          '<div class="cm-toolbar-search">' +
-            '<input type="search" ' +
-              'id="' + searchId + '" ' +
-              'placeholder="পণ্যের নাম, কোম্পানি বা কোড দিয়ে খুঁজুন" ' +
-              'value="' + escapeHTML(searchInput ? searchInput.value : "") + '">' +
-          '</div>' +
-
           '<div class="cm-toolbar-selection">' +
             '<span>নির্বাচিত পণ্য:</span> ' +
             '<strong>' + escapeHTML(selectedName) + '</strong>' +
@@ -969,14 +973,6 @@ function renderStore(store) {
           '<div id="cmInlineTransferPreview"></div>' +
 
         '</div>';
-
-      const newSearch = byId(searchId);
-
-      if (newSearch) {
-        newSearch.addEventListener("input", function () {
-          renderStore(store);
-        });
-      }
 
       const transferButton = byId("cmInlineTransferButton");
 
@@ -1079,7 +1075,6 @@ function renderStore(store) {
       "</div>";
   }
 }
-
 
   function renderAll() {
     renderStore("main");
