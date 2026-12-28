@@ -960,6 +960,7 @@ function renderTable(products, store, type) {
   return html;
 }
 
+
 function renderStore(store) {
   const outputId = store === "main"
     ? "mainStoreProducts"
@@ -980,17 +981,16 @@ function renderStore(store) {
   if (!output) return;
 
   try {
-    
+    const allProducts = getStoreProducts(store);
 
-    let products = getStoreProducts(store);
-
-    // Search filter
     const searchText = searchInput
       ? String(searchInput.value || "").trim().toLowerCase()
       : "";
 
+    let products = allProducts;
+
     if (searchText) {
-      products = products.filter(function (product) {
+      products = allProducts.filter(function (product) {
         const searchable = [
           getProductName(product),
           getCategory(product),
@@ -1007,8 +1007,8 @@ function renderStore(store) {
       });
     }
 
-    // Selected product
-    const selectedProduct = products.find(function (product) {
+    // নির্বাচিত পণ্য খুঁজে বের করা
+    const selectedProduct = allProducts.find(function (product) {
       return (
         getProductId(product) === state.selectedProductId &&
         state.selectedProductStore === store
@@ -1021,9 +1021,9 @@ function renderStore(store) {
 
     const destinationLabel = store === "main"
       ? "সংরক্ষিত স্টোরে পাঠান"
-      : "প্রধান স্টোরে পাঠান";
+      : "মেইন স্টোরে পাঠান";
 
-    // Toolbar
+    // Toolbar তৈরি
     if (toolbar) {
       const selectedName = selectedProduct
         ? getProductName(selectedProduct)
@@ -1038,10 +1038,11 @@ function renderStore(store) {
           '</div>' +
 
           '<div class="cm-toolbar-transfer">' +
+
             '<input type="number" ' +
               'id="cmInlineTransferQty" ' +
               'min="0.001" step="any" ' +
-              'placeholder="পরিমাণ">' +
+              'placeholder="পরিমাণ লিখুন">' +
 
             '<button type="button" ' +
               'id="cmInlineTransferButton" ' +
@@ -1049,6 +1050,7 @@ function renderStore(store) {
               '>' +
               escapeHTML(destinationLabel) +
             '</button>' +
+
           '</div>' +
 
           '<div id="cmInlineTransferPreview"></div>' +
@@ -1063,7 +1065,7 @@ function renderStore(store) {
           const qty = Number(qtyInput && qtyInput.value);
 
           if (!selectedProduct) {
-            alert("আগে একটি পণ্য নির্বাচন করুন।");
+            alert("আগে টেবিল থেকে একটি পণ্য নির্বাচন করুন।");
             return;
           }
 
@@ -1073,7 +1075,7 @@ function renderStore(store) {
           }
 
           if (typeof CMPrepareInlineTransfer !== "function") {
-            alert("ইনলাইন ট্রান্সফার ব্যবস্থা এখনো প্রস্তুত নয়।");
+            alert("ইনলাইন ট্রান্সফার ব্যবস্থা প্রস্তুত নয়।");
             return;
           }
 
@@ -1087,7 +1089,7 @@ function renderStore(store) {
       }
     }
 
-    // Category grouping
+    // ক্যাটাগরি অনুযায়ী পণ্য সাজানো
     const groups = new Map();
 
     products.forEach(function (product) {
@@ -1110,41 +1112,42 @@ function renderStore(store) {
       html +=
         '<div class="cm-category-heading">' +
         escapeHTML(category) +
-        "</div>";
+        '</div>';
 
       html +=
         '<div class="cm-category-summary">' +
-        "মোট পণ্য: " + totals.products +
-        "টি　 |　 মোট স্টক: " + totals.quantity +
-        "　 |　 বর্তমান স্টকের ক্রয়মূল্য: " +
+        'মোট পণ্য: ' + totals.products +
+        'টি　 |　 মোট স্টক: ' + totals.quantity +
+        '　 |　 বর্তমান স্টকের ক্রয়মূল্য: ' +
         money(totals.value) +
-        "</div>";
+        '</div>';
 
       if (totals.skipped > 0) {
         html +=
           '<div class="cm-storage-error">' +
           totals.skipped +
-          "টি পণ্যের স্টক বা ক্রয়মূল্যের ডেটা যাচাই করা যায়নি। " +
-          "তাই এই পণ্যগুলোর হিসাব সামারিতে অন্তর্ভুক্ত করা হয়নি।" +
-          "</div>";
+          'টি পণ্যের স্টক বা ক্রয়মূল্যের ডেটা যাচাই করা যায়নি। ' +
+          'তাই এই পণ্যগুলোর হিসাব সামারিতে অন্তর্ভুক্ত করা হয়নি।' +
+          '</div>';
       }
 
       html += renderTable(categoryProducts, store, "summary");
       html += renderTable(categoryProducts, store, "detail");
 
-      html += "</div>";
+      html += '</div>';
     });
 
     if (!groups.size) {
       html =
         '<div class="cm-category-summary">' +
         (searchText
-          ? "আপনার অনুসন্ধানের সঙ্গে মেলে এমন পণ্য পাওয়া যায়নি।"
-          : "এই স্টোরে কোনো পণ্য নেই।") +
-        "</div>";
+          ? 'আপনার অনুসন্ধানের সঙ্গে মেলে এমন পণ্য পাওয়া যায়নি।'
+          : 'এই স্টোরে কোনো পণ্য নেই।') +
+        '</div>';
     }
 
     output.innerHTML = html;
+
     bindTableInteractions(output, store);
 
   } catch (error) {
@@ -1153,7 +1156,7 @@ function renderStore(store) {
     output.innerHTML =
       '<div class="cm-storage-error">' +
       escapeHTML(error.message || "স্টোর প্রদর্শন করা যায়নি।") +
-      "</div>";
+      '</div>';
   }
 }
 
