@@ -869,16 +869,148 @@ function renderTable(products, store, type) {
   return html;
 }
 
-  function renderStore(store) {
+  
+function renderStore(store) {
   const outputId = store === "main"
     ? "mainStoreProducts"
     : "reservedStoreProducts";
 
+  const toolbarId = store === "main"
+    ? "mainStoreToolbar"
+    : "reservedStoreToolbar";
+
+  const searchId = store === "main"
+    ? "mainStoreSearch"
+    : "reservedStoreSearch";
+
   const output = byId(outputId);
+  const toolbar = byId(toolbarId);
+
   if (!output) return;
 
   try {
-    const products = getStoreProducts(store);
+    let products = getStoreProducts(store);
+
+    // Search filter
+    const searchInput = byId(searchId);
+    const searchText = searchInput
+      ? String(searchInput.value || "").trim().toLowerCase()
+      : "";
+
+    if (searchText) {
+      products = products.filter(function (product) {
+        const searchable = [
+          getProductName(product),
+          getCategory(product),
+          product.company,
+          product.brand,
+          product.productId,
+          product.id,
+          product.productCode,
+          product.barcode,
+          product.shopSerial
+        ].join(" ").toLowerCase();
+
+        return searchable.includes(searchText);
+      });
+    }
+
+    // Selected product
+    const selectedProduct = products.find(function (product) {
+      return (
+        getProductId(product) === state.selectedProductId &&
+        state.selectedProductStore === store
+      );
+    });
+
+    const destination = store === "main"
+      ? "reserved"
+      : "main";
+
+    const destinationLabel = store === "main"
+      ? "সংরক্ষিত স্টোরে পাঠান"
+      : "প্রধান স্টোরে পাঠান";
+
+    // Toolbar
+    if (toolbar) {
+      const selectedName = selectedProduct
+        ? getProductName(selectedProduct)
+        : "কোনো পণ্য নির্বাচন করা হয়নি";
+
+      toolbar.innerHTML =
+        '<div class="cm-store-toolbar-inner">' +
+
+          '<div class="cm-toolbar-search">' +
+            '<input type="search" ' +
+              'id="' + searchId + '" ' +
+              'placeholder="পণ্যের নাম, কোম্পানি বা কোড দিয়ে খুঁজুন" ' +
+              'value="' + escapeHTML(searchInput ? searchInput.value : "") + '">' +
+          '</div>' +
+
+          '<div class="cm-toolbar-selection">' +
+            '<span>নির্বাচিত পণ্য:</span> ' +
+            '<strong>' + escapeHTML(selectedName) + '</strong>' +
+          '</div>' +
+
+          '<div class="cm-toolbar-transfer">' +
+            '<input type="number" ' +
+              'id="cmInlineTransferQty" ' +
+              'min="0.001" step="any" ' +
+              'placeholder="পরিমাণ">' +
+
+            '<button type="button" ' +
+              'id="cmInlineTransferButton" ' +
+              (selectedProduct ? "" : "disabled") +
+              '>' +
+              escapeHTML(destinationLabel) +
+            '</button>' +
+          '</div>' +
+
+          '<div id="cmInlineTransferPreview"></div>' +
+
+        '</div>';
+
+      const newSearch = byId(searchId);
+
+      if (newSearch) {
+        newSearch.addEventListener("input", function () {
+          renderStore(store);
+        });
+      }
+
+      const transferButton = byId("cmInlineTransferButton");
+
+      if (transferButton) {
+        transferButton.addEventListener("click", function () {
+          const qtyInput = byId("cmInlineTransferQty");
+          const qty = Number(qtyInput && qtyInput.value);
+
+          if (!selectedProduct) {
+            alert("আগে একটি পণ্য নির্বাচন করুন।");
+            return;
+          }
+
+          if (!Number.isFinite(qty) || qty <= 0) {
+            alert("সঠিক পরিমাণ লিখুন।");
+            return;
+          }
+
+          if (typeof CMPrepareInlineTransfer !== "function") {
+            alert("ইনলাইন ট্রান্সফার ব্যবস্থা এখনো প্রস্তুত নয়।");
+            return;
+          }
+
+          CMPrepareInlineTransfer(
+            store,
+            destination,
+            state.selectedProductId,
+            qty
+          );
+        });
+      }
+    }
+
+    // Category grouping
     const groups = new Map();
 
     products.forEach(function (product) {
@@ -910,15 +1042,16 @@ function renderTable(products, store, type) {
         "　 |　 বর্তমান স্টকের ক্রয়মূল্য: " +
         money(totals.value) +
         "</div>";
-       
-if (totals.skipped > 0) {
-  html +=
-    '<div class="cm-storage-error">' +
-    totals.skipped +
-    "টি পণ্যের স্টক বা ক্রয়মূল্যের ডেটা যাচাই করা যায়নি। " +
-    "তাই এই পণ্যগুলোর হিসাব সামারিতে অন্তর্ভুক্ত করা হয়নি।" +
-    "</div>";
-}
+
+      if (totals.skipped > 0) {
+        html +=
+          '<div class="cm-storage-error">' +
+          totals.skipped +
+          "টি পণ্যের স্টক বা ক্রয়মূল্যের ডেটা যাচাই করা যায়নি। " +
+          "তাই এই পণ্যগুলোর হিসাব সামারিতে অন্তর্ভুক্ত করা হয়নি।" +
+          "</div>";
+      }
+
       html += renderTable(categoryProducts, store, "summary");
       html += renderTable(categoryProducts, store, "detail");
 
@@ -928,7 +1061,9 @@ if (totals.skipped > 0) {
     if (!groups.size) {
       html =
         '<div class="cm-category-summary">' +
-        "এই স্টোরে কোনো পণ্য নেই।" +
+        (searchText
+          ? "আপনার অনুসন্ধানের সঙ্গে মেলে এমন পণ্য পাওয়া যায়নি।"
+          : "এই স্টোরে কোনো পণ্য নেই।") +
         "</div>";
     }
 
@@ -944,6 +1079,7 @@ if (totals.skipped > 0) {
       "</div>";
   }
 }
+
 
   function renderAll() {
     renderStore("main");
@@ -1830,6 +1966,181 @@ function CMClosePanels() {
 
     previewBox.innerHTML = html;
   }
+   
+function CMPrepareInlineTransfer(from, to, productId, qty) {
+  if (state.transferBusy) return;
+
+  try {
+    const core = requireCore();
+
+    if (
+      !STORES.includes(from) ||
+      !STORES.includes(to) ||
+      from === to
+    ) {
+      throw new Error("উৎস বা গন্তব্য স্টোর সঠিক নয়।");
+    }
+
+    if (
+      state.selectedProductId !== productId ||
+      state.selectedProductStore !== from
+    ) {
+      throw new Error("নির্বাচিত পণ্যের পরিচয় পরিবর্তিত হয়েছে।");
+    }
+
+    qty = Number(qty);
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new Error("সঠিক পরিমাণ লিখুন।");
+    }
+
+    const matches = getProducts().filter(function (product) {
+      return getProductId(product) === productId;
+    });
+
+    if (matches.length !== 1) {
+      throw new Error("পণ্যের Product ID অনন্য নয়।");
+    }
+
+    const product = matches[0];
+
+    const integrity = core.validateStoreIntegrity(product);
+
+    if (!integrity || integrity.valid !== true) {
+      throw new Error("পণ্যের স্টক ডেটায় সমস্যা আছে।");
+    }
+
+    const beforeSource = getStock(product, from);
+    const beforeDestination = getStock(product, to);
+
+    if (qty > beforeSource) {
+      throw new Error("উৎস স্টোরে পর্যাপ্ত স্টক নেই।");
+    }
+
+    const plan = core.planFIFO(product, from, qty);
+
+    if (
+      !plan ||
+      !Array.isArray(plan.allocations) ||
+      plan.productId !== productId ||
+      plan.store !== from ||
+      number(plan.requestedQty) !== qty
+    ) {
+      throw new Error("সঠিক FIFO পরিকল্পনা পাওয়া যায়নি।");
+    }
+
+    const plannedQty = plan.allocations.reduce(
+      function (total, allocation) {
+        return total + number(allocation.qty);
+      },
+      0
+    );
+
+    if (Math.abs(plannedQty - qty) > 0.0000001) {
+      throw new Error("FIFO ব্যাচের মোট পরিমাণ মিলছে না।");
+    }
+
+    if (
+      plan.allocations.some(function (allocation) {
+        return (
+          number(allocation.qty) <= 0 ||
+          number(allocation.cost) < 0 ||
+          !allocation.batchId ||
+          !allocation.originalBatchId
+        );
+      })
+    ) {
+      throw new Error(
+        "FIFO ব্যাচের পরিচয় বা ক্রয়মূল্য যাচাই করা যায়নি।"
+      );
+    }
+
+    state.transferPreview = {
+      productId: productId,
+      from: from,
+      to: to,
+      qty: qty,
+      beforeSource: beforeSource,
+      beforeDestination: beforeDestination,
+      plan: plan
+    };
+
+    let html =
+      '<div class="cm-transfer-preview-card">' +
+      '<strong>স্থানান্তরের আগে যাচাই করুন</strong>' +
+      '<div>পণ্য: ' +
+      escapeHTML(getProductName(product)) +
+      '</div>' +
+      '<div>পরিমাণ: ' + qty + '</div>' +
+      '<div>উৎস: ' + escapeHTML(STORE_LABELS[from]) + '</div>' +
+      '<div>গন্তব্য: ' + escapeHTML(STORE_LABELS[to]) + '</div>' +
+      '<div>বর্তমান উৎস স্টক: ' + beforeSource + '</div>' +
+      '<div>বর্তমান গন্তব্য স্টক: ' +
+      beforeDestination + '</div>' +
+      '<div>FIFO মোট ক্রয়মূল্য: ' +
+      money(plan.totalCost) + '</div>' +
+      '<hr><strong>FIFO ব্যাচের বিবরণ</strong>';
+
+    plan.allocations.forEach(function (allocation) {
+      html +=
+        '<div class="cm-transfer-allocation">' +
+        '<div>Batch ID: ' +
+        escapeHTML(allocation.batchId) +
+        '</div>' +
+        '<div>Original Batch ID: ' +
+        escapeHTML(allocation.originalBatchId) +
+        '</div>' +
+        '<div>পরিমাণ: ' +
+        number(allocation.qty) +
+        '</div>' +
+        '<div>প্রতি এককের ক্রয়মূল্য: ' +
+        money(allocation.cost) +
+        '</div>' +
+        '<div>সরবরাহকারী: ' +
+        escapeHTML(allocation.supplier || "উল্লেখ নেই") +
+        '</div>' +
+        '<div>Purchase ID: ' +
+        escapeHTML(allocation.purchaseId || "উল্লেখ নেই") +
+        '</div>' +
+        '</div>';
+    });
+
+    html +=
+      '<div class="cm-transfer-confirm-actions">' +
+      '<button type="button" ' +
+      'onclick="CMConfirmTransfer()">' +
+      'স্থানান্তর নিশ্চিত করুন</button>' +
+      '<button type="button" ' +
+      'onclick="CMCancelTransferPreview()">' +
+      'বাতিল করুন</button>' +
+      '</div></div>';
+
+    const previewBox = byId("cmInlineTransferPreview");
+
+    if (!previewBox) {
+      state.transferPreview = null;
+      throw new Error("ইনলাইন প্রিভিউ দেখানোর জায়গা পাওয়া যায়নি।");
+    }
+
+    previewBox.innerHTML = html;
+
+    const oldPreview = byId("transferPreview");
+
+    if (oldPreview) {
+      oldPreview.innerHTML = "";
+    }
+
+  } catch (error) {
+    console.error("Inline transfer preview:", error);
+
+    state.transferPreview = null;
+
+    alert(
+      "স্থানান্তরের পরিকল্পনা তৈরি করা যায়নি।\n" +
+      (error.message || "অজানা সমস্যা")
+    );
+  }
+}
 
   function CMCancelTransferPreview() {
     state.transferPreview = null;
@@ -1999,10 +2310,16 @@ function CMClosePanels() {
 
       state.transferPreview = null;
 
-      const previewBox = byId("transferPreview");
+const previewBox = byId("transferPreview");
+const inlinePreviewBox = byId("cmInlineTransferPreview");
 
-      if (previewBox) previewBox.innerHTML = "";
+if (previewBox) {
+  previewBox.innerHTML = "";
+}
 
+if (inlinePreviewBox) {
+  inlinePreviewBox.innerHTML = "";
+}
       renderAll();
       CMUpdateTransferProducts();
 
@@ -2432,10 +2749,11 @@ function CMClosePanels() {
   window.CMChangePage = CMChangePage;
 
   window.CMPrepareTransfer = CMPrepareTransfer;
+  window.CMPrepareInlineTransfer = CMPrepareInlineTransfer;
   window.CMConfirmTransfer = CMConfirmTransfer;
   window.CMCancelTransferPreview = CMCancelTransferPreview;
   window.CMUpdateTransferProducts = CMUpdateTransferProducts;
-
+  window.CMSelectStorageProduct = CMSelectStorageProduct;
   window.CMShowProductDetails = CMShowProductDetails;
   window.CMCloseProductDetails = CMCloseProductDetails;
 
