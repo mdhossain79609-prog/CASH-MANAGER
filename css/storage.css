@@ -60,18 +60,37 @@
   display: none !important;
 }
 
+/* STORAGE TOOLBAR */
+
 .storage-toolbar {
-  margin: 12px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0;
 }
 
 .storage-toolbar input {
+  flex: 1 1 180px;
   width: 100%;
-  min-height: 42px;
-  padding: 10px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
   border: 1px solid #cbd5e1;
-  border-radius: 7px;
+  border-radius: 6px;
   box-sizing: border-box;
-  font-size: 14px;
+  font-size: 12px;
+}
+
+.storage-toolbar button,
+.storage-toolbar select {
+  min-height: 34px;
+  padding: 6px 9px;
+  margin: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
 }
 
 /* PRODUCT TABLE */
@@ -86,19 +105,33 @@
   -webkit-overflow-scrolling: touch;
 }
 
+/* COMPACT STORAGE TABLE */
+
+.storage-table-wrapper {
+  width: 100%;
+  max-height: 62vh;
+  overflow: auto;
+  border: 1px solid #d5dce5;
+  border-radius: 7px;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
+}
+
 .storage-table {
-  width: 1250px;
-  min-width: 1250px;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  table-layout: auto;
+  font-size: 11px;
 }
 
 .storage-table th,
 .storage-table td {
-  padding: 11px 9px;
+  padding: 6px 7px;
   border: 1px solid #e1e5eb;
   text-align: left;
   white-space: nowrap;
+  line-height: 1.35;
 }
 
 .storage-table th {
@@ -107,6 +140,7 @@
   z-index: 2;
   background: #eaf0f7;
   color: #222;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -118,6 +152,12 @@
   background: #eef5ff;
 }
 
+.storage-table img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 4px;
+}
 .storage-count {
   margin: 10px 0;
   font-size: 13px;
