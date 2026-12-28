@@ -224,6 +224,50 @@
     return number(requireCore().getStock(product, store));
   }
 
+function getStockForView(product, store) {
+  try {
+    if (!product || !STORES.includes(store)) {
+      throw new Error("পণ্য বা স্টোর সঠিক নয়।");
+    }
+
+    const core = requireCore();
+
+    // স্টোরের কাঠামো যাচাই
+    const storeData = core.getStoreData(product, store);
+
+    if (
+      !storeData ||
+      !Array.isArray(storeData.batches)
+    ) {
+      throw new Error("স্টোর ব্যাচ ডেটা পাওয়া যায়নি।");
+    }
+
+    const stock = Number(core.getStock(product, store));
+
+    if (!Number.isFinite(stock) || stock < 0) {
+      throw new Error("স্টকের পরিমাণ সঠিক নয়।");
+    }
+
+    return {
+      valid: true,
+      value: stock
+    };
+
+  } catch (error) {
+    console.warn(
+      "স্টক ডেটা যাচাই করা যায়নি:",
+      getProductId(product),
+      store,
+      error
+    );
+
+    return {
+      valid: false,
+      value: 0
+    };
+  }
+}
+
   function getAverageCost(product, store) {
     return number(requireCore().getAverageCost(product, store));
   }
@@ -440,20 +484,66 @@
   }
 
   function getStoreTotals(products, store) {
-    let quantity = 0;
-    let value = 0;
+  let quantity = 0;
+  let value = 0;
+  let skipped = 0;
 
-    products.forEach(function (product) {
-      quantity += getStock(product, store);
-      value += getStockValue(product, store);
-    });
+  products.forEach(function (product) {
+    try {
+      const stockResult = getStockForView(product, store);
 
-    return {
-      products: products.length,
-      quantity: quantity,
-      value: value
-    };
-  }
+      if (!stockResult.valid) {
+        throw new Error("স্টক ডেটা যাচাই করা যায়নি।");
+      }
+
+      const batches = getBatches(product, store);
+
+      if (!Array.isArray(batches)) {
+        throw new Error("ব্যাচ ডেটা সঠিক নয়।");
+      }
+
+      let productValue = 0;
+
+      batches.forEach(function (batch) {
+        const qty = Number(batch.qty);
+        const cost = Number(batch.cost);
+
+        if (
+          !Number.isFinite(qty) ||
+          qty < 0 ||
+          !Number.isFinite(cost) ||
+          cost < 0
+        ) {
+          throw new Error("ব্যাচের পরিমাণ বা ক্রয়মূল্য সঠিক নয়।");
+        }
+
+        if (qty > 0) {
+          productValue += qty * cost;
+        }
+      });
+
+      quantity += stockResult.value;
+      value += productValue;
+
+    } catch (error) {
+      skipped++;
+
+      console.warn(
+        "সামারিতে পণ্যের হিসাব বাদ দেওয়া হয়েছে:",
+        getProductId(product),
+        store,
+        error
+      );
+    }
+  });
+
+  return {
+    products: products.length,
+    quantity: quantity,
+    value: value,
+    skipped: skipped
+  };
+}
 
   function safePhotoURL(value) {
     if (!value) return "";
@@ -739,7 +829,15 @@
         "　 |　 বর্তমান স্টকের ক্রয়মূল্য: " +
         money(totals.value) +
         "</div>";
-
+       
+if (totals.skipped > 0) {
+  html +=
+    '<div class="cm-storage-error">' +
+    totals.skipped +
+    "টি পণ্যের স্টক বা ক্রয়মূল্যের ডেটা যাচাই করা যায়নি। " +
+    "তাই এই পণ্যগুলোর হিসাব সামারিতে অন্তর্ভুক্ত করা হয়নি।" +
+    "</div>";
+}
       html += renderTable(categoryProducts, store, "summary");
       html += renderTable(categoryProducts, store, "detail");
 
@@ -1262,58 +1360,92 @@
     renderAll();
   }
 
-  function CMShowProductDetails(productId) {
-    const product = getProducts().find(function (item) {
-      return getProductId(item) === String(productId);
-    });
 
-    if (!product) {
-      alert("পণ্য পাওয়া যায়নি।");
-      return;
-    }
+function CMShowProductDetails(productId) {
+  const product = getProducts().find(function (item) {
+    return getProductId(item) === String(productId);
+  });
 
-    let modal = byId("cmProductDetailsModal");
-
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "cmProductDetailsModal";
-      modal.className = "cm-storage-modal";
-      document.body.appendChild(modal);
-    }
-
-    const fields = [
-      ["পণ্যের নাম", getProductName(product)],
-      ["Product ID", getProductId(product)],
-      ["ক্যাটাগরি", product.category],
-      ["কোম্পানি", product.company],
-      ["ব্র্যান্ড", product.brand],
-      ["একক", product.unit],
-      ["প্রধান স্টক", getStock(product, "main")],
-      ["সংরক্ষিত স্টক", getStock(product, "reserved")],
-      ["মোট স্টক", getStock(product, "main") + getStock(product, "reserved")],
-      ["অবস্থা", getProductStatus(product)]
-    ];
-
-    let html =
-      '<div class="cm-storage-modal-content">' +
-      '<button type="button" class="cm-modal-close" ' +
-      'onclick="CMCloseProductDetails()">বন্ধ করুন</button>' +
-      "<h3>পণ্যের বিস্তারিত</h3>";
-
-    fields.forEach(function (field) {
-      html +=
-        '<div class="cm-detail-line"><strong>' +
-        escapeHTML(field[0]) +
-        ":</strong> " +
-        escapeHTML(field[1] == null ? "—" : field[1]) +
-        "</div>";
-    });
-
-    html += "</div>";
-
-    modal.innerHTML = html;
-    modal.style.display = "flex";
+  if (!product) {
+    alert("পণ্য পাওয়া যায়নি।");
+    return;
   }
+
+  let modal = byId("cmProductDetailsModal");
+
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "cmProductDetailsModal";
+    modal.className = "cm-storage-modal";
+    document.body.appendChild(modal);
+  }
+
+  // নিরাপদভাবে দুই স্টোরের স্টক পড়া
+  const mainStockResult = getStockForView(product, "main");
+  const reservedStockResult = getStockForView(product, "reserved");
+
+  const mainStock = mainStockResult.value;
+  const reservedStock = reservedStockResult.value;
+
+  const stockWarning =
+    !mainStockResult.valid ||
+    !reservedStockResult.valid;
+
+  const totalStock = stockWarning
+    ? "সম্পূর্ণ হিসাব করা যায়নি"
+    : mainStock + reservedStock;
+
+  const fields = [
+    ["পণ্যের নাম", getProductName(product)],
+    ["Product ID", getProductId(product)],
+    ["ক্যাটাগরি", product.category],
+    ["কোম্পানি", product.company],
+    ["ব্র্যান্ড", product.brand],
+    ["একক", product.unit],
+
+    [
+      "প্রধান স্টক",
+      mainStockResult.valid ? mainStock : "ডেটা অনুপলব্ধ"
+    ],
+
+    [
+      "সংরক্ষিত স্টক",
+      reservedStockResult.valid ? reservedStock : "ডেটা অনুপলব্ধ"
+    ],
+
+    ["মোট স্টক", totalStock],
+    ["অবস্থা", getProductStatus(product)]
+  ];
+
+  let html =
+    '<div class="cm-storage-modal-content">' +
+    '<button type="button" class="cm-modal-close" ' +
+    'onclick="CMCloseProductDetails()">বন্ধ করুন</button>' +
+    "<h3>পণ্যের বিস্তারিত</h3>";
+
+  // স্টোর ডেটা সমস্যার সতর্কতা
+  if (stockWarning) {
+    html +=
+      '<div class="cm-storage-error">' +
+      "সতর্কতা: একটি বা একাধিক স্টোরের ডেটা পড়া যায়নি। " +
+      "মোট স্টক সম্পূর্ণভাবে হিসাব করা সম্ভব হয়নি।" +
+      "</div>";
+  }
+
+  fields.forEach(function (field) {
+    html +=
+      '<div class="cm-detail-line"><strong>' +
+      escapeHTML(field[0]) +
+      ":</strong> " +
+      escapeHTML(field[1] == null ? "—" : field[1]) +
+      "</div>";
+  });
+
+  html += "</div>";
+
+  modal.innerHTML = html;
+  modal.style.display = "flex";
+}
 
   function CMCloseProductDetails() {
     const modal = byId("cmProductDetailsModal");
