@@ -736,10 +736,52 @@ function getStockForView(product, store) {
 
     columns.forEach(function (column) {
       const key = column[0];
-      const width = pref.widths &&
-        pref.widths[key]
-        ? Number(pref.widths[key])
-        : 130;
+      const defaultWidths = {
+  serial: 48,
+  photo: 55,
+  name: 125,
+  company: 90,
+  category: 85,
+  subcategory: 90,
+  brand: 75,
+  pack: 70,
+  unit: 55,
+  productId: 105,
+  shopSerial: 75,
+  companyCode: 85,
+  barcode: 100,
+  qrCode: 90,
+  status: 75,
+  productStatus: 80,
+  stock: 70,
+  mainStock: 75,
+  reservedStock: 75,
+  purchasePrice: 80,
+  averageCost: 85,
+  latestCost: 85,
+  salePrice: 80,
+  wholesalePrice: 85,
+  retailPrice: 80,
+  stockValue: 100,
+  salesValue: 100,
+  profit: 80,
+  margin: 70,
+  supplier: 90,
+  purchaseDate: 85,
+  purchaseId: 100,
+  minimumStock: 75,
+  expiryDate: 85,
+  location: 80,
+  notification: 90,
+  description: 120,
+  comment: 100,
+  actions: 75
+};
+
+const width = pref.widths &&
+  Number(pref.widths[key]) > 0
+  ? Math.min(300, Math.max(45, Number(pref.widths[key])))
+  : (defaultWidths[key] || 85);
 
       html +=
         '<th draggable="true" ' +
