@@ -1453,79 +1453,60 @@ function CMShowProductDetails(productId) {
     if (modal) modal.style.display = "none";
   }
 
-  function CMOpenStore(store) {
-    if (!STORES.includes(store)) return;
-
-    state.activeStore = store;
-
-    const main = byId("mainStorePanel");
-    const reserved = byId("reservedStorePanel");
-    const transfer = byId("transferPanel");
-
-    if (main) main.style.display =
-      store === "main" ? "block" : "none";
-
-    if (reserved) reserved.style.display =
-      store === "reserved" ? "block" : "none";
-
-    if (transfer) transfer.style.display = "none";
-
-    renderStore(store);
+ function CMOpenStore(store) {
+  if (!STORES.includes(store)) {
+    alert("স্টোর নির্বাচন সঠিক নয়।");
+    return;
   }
 
-  function CMOpenTransfer() {
-    const panel = byId("transferPanel");
+  const mainPanel = document.getElementById("mainStorePanel");
+  const reservedPanel = document.getElementById("reservedStorePanel");
+  const transferPanel = document.getElementById("transferPanel");
 
-    if (!panel) {
-      alert("স্থানান্তর প্যানেল পাওয়া যায়নি।");
-      return;
-    }
-
-    panel.style.display = "block";
-
-    const from = byId("transferFrom");
-    const to = byId("transferTo");
-
-    if (from && !from.value) from.value = "main";
-    if (to && !to.value) to.value = "reserved";
-
-    CMUpdateTransferProducts();
+  if (!mainPanel || !reservedPanel || !transferPanel) {
+    console.error("স্টোর প্যানেল পাওয়া যায়নি।");
+    return;
   }
 
-  function CMUpdateTransferProducts() {
-    const from = byId("transferFrom");
-    const select = byId("transferProduct");
+  mainPanel.hidden = store !== "main";
+  reservedPanel.hidden = store !== "reserved";
+  transferPanel.hidden = true;
 
-    if (!select) return;
+  if (store === "main") {
+    CMRenderStore("main");
+  } else {
+    CMRenderStore("reserved");
+  }
+}
 
-    const store = from && from.value === "reserved"
-      ? "reserved"
-      : "main";
 
-    let html = '<option value="">পণ্য নির্বাচন করুন</option>';
+function CMOpenTransfer() {
+  const mainPanel = document.getElementById("mainStorePanel");
+  const reservedPanel = document.getElementById("reservedStorePanel");
+  const transferPanel = document.getElementById("transferPanel");
 
-    getStoreProducts(store).forEach(function (product) {
-      html +=
-        '<option value="' + escapeHTML(getProductId(product)) + '">' +
-        escapeHTML(getProductName(product)) +
-        " — স্টক: " + getStock(product, store) +
-        "</option>";
-    });
-
-    select.innerHTML = html;
+  if (!mainPanel || !reservedPanel || !transferPanel) {
+    console.error("ট্রান্সফার প্যানেল পাওয়া যায়নি।");
+    return;
   }
 
-  function CMClosePanels() {
-    [
-      "mainStorePanel",
-      "reservedStorePanel",
-      "transferPanel"
-    ].forEach(function (id) {
-      const element = byId(id);
+  mainPanel.hidden = true;
+  reservedPanel.hidden = true;
+  transferPanel.hidden = false;
 
-      if (element) element.style.display = "none";
-    });
-  }
+  CMUpdateTransferProducts();
+}
+
+
+function CMClosePanels() {
+  const mainPanel = document.getElementById("mainStorePanel");
+  const reservedPanel = document.getElementById("reservedStorePanel");
+  const transferPanel = document.getElementById("transferPanel");
+
+  if (mainPanel) mainPanel.hidden = true;
+  if (reservedPanel) reservedPanel.hidden = true;
+  if (transferPanel) transferPanel.hidden = true;
+}
 
   function CMPrepareTransfer() {
     if (state.transferBusy) return;
