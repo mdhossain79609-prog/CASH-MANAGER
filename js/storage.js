@@ -2048,12 +2048,28 @@ function CMClosePanels() {
       }
 
       .cm-storage-table {
-        border-collapse: collapse;
-        table-layout: fixed;
-        width: max-content;
-        min-width: 100%;
-        font-size: 12px;
-      }
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: max-content;
+  min-width: 100%;
+  font-size: 10px;
+}
+
+.cm-storage-table th,
+.cm-storage-table td {
+  padding: 4px 5px;
+  line-height: 1.3;
+}
+
+.cm-storage-table th {
+  font-size: 10px;
+}
+
+.cm-storage-photo {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
 
       .cm-storage-table th,
       .cm-storage-table td {
