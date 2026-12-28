@@ -1,1554 +1,1641 @@
-/* =====================================================
+/* =========================================================
    CASH MANAGER - STORAGE MANAGEMENT
-   Version: 1.3.0
+   Version: 2.1.0
 
-   Compatible target: CMStockCore 1.3.0
+   Compatible target: CMStockCore 1.4.1
 
    Main Store + Reserved Store
-   Category Tables + Full Product Details
-   FIFO Transfer + Strict Batch Lineage
-   Safe Migration + Verified Backup
-   Best-effort Transaction Rollback
+   Category-wise Summary + Detailed Tables
+   Independent Store View Preferences
+   Column Visibility / Custom Columns
+   Column Resize / Reorder
+   Row Height Control
+   Horizontal + Vertical Drag Handles
+   Core FIFO Planning + Transfer
+   Original Batch ID / Transfer Lineage Preserved
 
    IMPORTANT:
-   1. Original Batch ID never changes.
-   2. Transfer Batch ID and Transfer ID stay separate.
-   3. Unknown lineage is NEVER guessed.
-   4. Migration requires explicit approval.
-   5. LocalStorage is NOT a production database.
-===================================================== */
+   1. Core is the only stock mutation authority.
+   2. No automatic migration.
+   3. No guessed batch lineage.
+   4. Original Batch ID is never changed.
+   5. UI preferences never overwrite stock data.
+   6. Transfer records are saved with stock data.
+   7. LocalStorage is not an atomic database.
+   ========================================================= */
 
-"use strict";
+(function (window, document) {
+  "use strict";
 
-(function () {
-  const CORE = window.CMStockCore;
+  const VERSION = "2.1.0";
+  const REQUIRED_CORE_VERSION = "1.4.1";
 
-  const PRODUCT_KEY = "cm_products";
-  const TRANSFER_KEY = "cm_transfers";
+  const PREF_KEY = "cm_storage_view_preferences_v1";
 
-  const PAGE_SIZE = 50;
-  const EPSILON = 0.000001;
+  const STORES = ["main", "reserved"];
 
-  const mainPanel = document.getElementById("mainStorePanel");
-  const reservedPanel = document.getElementById("reservedStorePanel");
-  const transferPanel = document.getElementById("transferPanel");
-
-  const mainOutput = document.getElementById("mainStoreProducts");
-  const reservedOutput = document.getElementById("reservedStoreProducts");
-
-  const transferFrom = document.getElementById("transferFrom");
-  const transferTo = document.getElementById("transferTo");
-  const transferProduct = document.getElementById("transferProduct");
-  const transferQty = document.getElementById("transferQty");
-  const transferPreview = document.getElementById("transferPreview");
-
-  let currentPage = {
-    main: 1,
-    reserved: 1
+  const STORE_LABELS = {
+    main: "প্রধান স্টোর",
+    reserved: "সংরক্ষিত স্টোর"
   };
 
-  let pendingTransfer = null;
+  const SUMMARY_COLUMNS = [
+    ["serial", "ক্রমিক"],
+    ["photo", "ছবি"],
+    ["name", "পণ্যের নাম"],
+    ["company", "কোম্পানি"],
+    ["status", "অবস্থা"],
+    ["stock", "বর্তমান স্টক"],
+    ["purchasePrice", "ক্রয়মূল্য"],
+    ["salePrice", "বিক্রয়মূল্য"],
+    ["profit", "সম্ভাব্য লাভ"],
+    ["notification", "নোটিফিকেশন"],
+    ["comment", "মন্তব্য"],
+    ["actions", "কার্যক্রম"]
+  ];
 
-  /* =====================================================
-     BASIC HELPERS
-  ===================================================== */
+  const DETAIL_COLUMNS = [
+    ["serial", "ক্রমিক"],
+    ["photo", "ছবি"],
+    ["name", "পণ্যের নাম"],
+    ["category", "ক্যাটাগরি"],
+    ["subcategory", "সাব-ক্যাটাগরি"],
+    ["company", "কোম্পানি"],
+    ["brand", "ব্র্যান্ড"],
+    ["pack", "প্যাক / ওজন"],
+    ["unit", "একক"],
+    ["productId", "Product ID"],
+    ["shopSerial", "দোকানের সিরিয়াল"],
+    ["companyCode", "কোম্পানি কোড"],
+    ["barcode", "বারকোড"],
+    ["qrCode", "QR কোড"],
+    ["status", "পণ্যের অবস্থা"],
+    ["productStatus", "পণ্যের স্ট্যাটাস"],
+    ["totalPurchase", "মোট ক্রয়"],
+    ["totalSold", "মোট বিক্রয়"],
+    ["stock", "বর্তমান স্টক"],
+    ["mainStock", "প্রধান স্টক"],
+    ["reservedStock", "সংরক্ষিত স্টক"],
+    ["purchasePrice", "ক্রয়মূল্য"],
+    ["averageCost", "গড় ক্রয়মূল্য"],
+    ["latestCost", "সর্বশেষ ক্রয়মূল্য"],
+    ["salePrice", "বিক্রয়মূল্য"],
+    ["wholesalePrice", "পাইকারি মূল্য"],
+    ["retailPrice", "খুচরা মূল্য"],
+    ["stockValue", "বর্তমান স্টকের ক্রয়মূল্য"],
+    ["salesValue", "সম্ভাব্য বিক্রয়মূল্য"],
+    ["profit", "সম্ভাব্য লাভ"],
+    ["margin", "লাভের হার"],
+    ["supplier", "সরবরাহকারী"],
+    ["purchaseDate", "ক্রয়ের তারিখ"],
+    ["purchaseId", "Purchase ID"],
+    ["minimumStock", "সর্বনিম্ন স্টক"],
+    ["expiryDate", "মেয়াদ উত্তীর্ণ"],
+    ["location", "অবস্থান"],
+    ["notification", "নোটিফিকেশন"],
+    ["description", "বিবরণ"],
+    ["comment", "মন্তব্য"],
+    ["actions", "কার্যক্রম"]
+  ];
 
-  function $(id) {
+  const state = {
+    activeStore: "main",
+    transferPreview: null,
+    transferBusy: false,
+    settingsStore: null,
+    settingsType: null,
+    page: {
+      main: 1,
+      reserved: 1
+    },
+    pageSize: 50
+  };
+
+  function getCore() {
+    return window.CMStockCore || null;
+  }
+
+  function requireCore() {
+    const core = getCore();
+
+    if (!core) {
+      throw new Error("CMStockCore পাওয়া যায়নি।");
+    }
+
+    if (String(core.version) !== REQUIRED_CORE_VERSION) {
+      throw new Error(
+        "Stock Core সংস্করণ মিলছে না। প্রয়োজন: " +
+        REQUIRED_CORE_VERSION +
+        ", পাওয়া গেছে: " +
+        String(core.version)
+      );
+    }
+
+    const required = [
+      "getProducts",
+      "saveProducts",
+      "getStock",
+      "getAverageCost",
+      "getStoreData",
+      "getBatches",
+      "planFIFO",
+      "transferStock",
+      "getTransfers",
+      "saveTransferTransaction",
+      "validateStoreIntegrity",
+      "validateBatchLineage"
+    ];
+
+    required.forEach(function (method) {
+      if (typeof core[method] !== "function") {
+        throw new Error("Stock Core API অনুপস্থিত: " + method);
+      }
+    });
+
+    return core;
+  }
+
+  function byId(id) {
     return document.getElementById(id);
   }
 
-  function number(value) {
-    if (
-      value === null ||
-      value === undefined ||
-      value === ""
-    ) return 0;
+  function escapeHTML(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
 
+  function number(value) {
     const n = Number(value);
     return Number.isFinite(n) ? n : 0;
   }
 
   function money(value) {
-    return number(value).toLocaleString("en-IN", {
+    return "৳" + number(value).toLocaleString("en-IN", {
       maximumFractionDigits: 2
     });
   }
 
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, function (char) {
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-      }[char];
+  function getProductId(product) {
+    return String(
+      product &&
+      (
+        product.productId ||
+        product.id ||
+        product.ProductID ||
+        product.productCode ||
+        ""
+      )
+    );
+  }
+
+  function getProductName(product) {
+    return product && (
+      product.name ||
+      product.productName ||
+      product.title ||
+      ""
+    );
+  }
+
+  function getCategory(product) {
+    return String(
+      product &&
+      (
+        product.category ||
+        product.productCategory ||
+        "অন্যান্য"
+      )
+    );
+  }
+
+  function getStoreData(product, store) {
+    return requireCore().getStoreData(product, store);
+  }
+
+  function getBatches(product, store) {
+    return requireCore().getBatches(product, store) || [];
+  }
+
+  function getStock(product, store) {
+    return number(requireCore().getStock(product, store));
+  }
+
+  function getAverageCost(product, store) {
+    return number(requireCore().getAverageCost(product, store));
+  }
+
+  function getPositiveBatches(product, store) {
+    return getBatches(product, store).filter(function (batch) {
+      return number(batch.qty) > 0;
     });
   }
 
-  function safePhotoURL(value) {
-    const photo = String(value || "").trim();
+  function getStockValue(product, store) {
+    return getPositiveBatches(product, store).reduce(
+      function (total, batch) {
+        return total +
+          number(batch.qty) *
+          number(batch.cost);
+      },
+      0
+    );
+  }
 
-    if (!photo) return "";
+  function getLatestCost(product, store) {
+    const batches = getPositiveBatches(product, store).slice();
 
-    if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(photo)) {
-      return photo;
+    batches.sort(function (a, b) {
+      const dateA = new Date(
+        a.purchaseDate || a.date || a.createdAt || 0
+      ).getTime();
+
+      const dateB = new Date(
+        b.purchaseDate || b.date || b.createdAt || 0
+      ).getTime();
+
+      return dateB - dateA;
+    });
+
+    return batches.length
+      ? number(batches[0].cost)
+      : 0;
+  }
+
+  function getSalePrice(product) {
+    return number(
+      product.salePrice ||
+      product.retailPrice ||
+      product.sellingPrice
+    );
+  }
+
+  function getPurchasePrice(product, store) {
+    const average = getAverageCost(product, store);
+
+    return average ||
+      number(
+        product.purchasePrice ||
+        product.buyPrice ||
+        product.costPrice
+      );
+  }
+
+  function getProductStatus(product) {
+    if (product.productStatus != null) {
+      return product.productStatus;
     }
 
+    if (product.status != null) {
+      return product.status;
+    }
+
+    if (product.isNew === true) return "নতুন";
+    if (product.isNew === false) return "পুরাতন";
+
+    return "উল্লেখ নেই";
+  }
+
+  function getPreferenceData() {
     try {
-      const url = new URL(photo, window.location.href);
+      const raw = localStorage.getItem(PREF_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
 
-      if (
-        url.protocol === "https:" ||
-        (
-          url.protocol === "http:" &&
-          url.origin === window.location.origin
-        )
-      ) {
-        return url.href;
-      }
+      return parsed && typeof parsed === "object"
+        ? parsed
+        : {};
     } catch (error) {
-      return "";
+      return {};
     }
-
-    return "";
   }
 
-  function requireCore() {
-    if (!CORE) {
-      alert(
-        "Stock Core লোড হয়নি। storage.html-এ " +
-        "stock-core.js আগে যুক্ত করতে হবে।"
-      );
-      return false;
-    }
-
-    if (String(CORE.version) !== "1.3.0") {
-      alert(
-        "Stock Core Version মেলেনি।\n" +
-        "প্রয়োজন: 1.3.0\n" +
-        "পাওয়া গেছে: " + String(CORE.version)
-      );
-      return false;
-    }
-
-    return true;
-  }
-
-  function requireTransactionCore() {
-    if (!requireCore()) return false;
-
-    const required = [
-      "transferStock",
-      "saveTransferTransaction",
-      "getTransfers",
-      "getProducts",
-      "getStoreData",
-      "getStock",
-      "validateBatchLineage"
-    ];
-
-    for (const name of required) {
-      if (typeof CORE[name] !== "function") {
-        alert(
-          "Stock Core-এর " + name +
-          " API পাওয়া যায়নি।"
-        );
-        return false;
+  function defaultPreference() {
+    return {
+      summary: {
+        hidden: [],
+        order: SUMMARY_COLUMNS.map(function (c) {
+          return c[0];
+        }),
+        widths: {},
+        custom: [],
+        rowHeight: 48
+      },
+      detail: {
+        hidden: [],
+        order: DETAIL_COLUMNS.map(function (c) {
+          return c[0];
+        }),
+        widths: {},
+        custom: [],
+        rowHeight: 48
       }
+    };
+  }
+
+  function getPreference(store, type) {
+    const all = getPreferenceData();
+
+    if (!all[store]) {
+      all[store] = defaultPreference();
     }
 
-    return true;
+    if (!all[store][type]) {
+      all[store][type] = defaultPreference()[type];
+    }
+
+    return all[store][type];
+  }
+
+  function savePreference(store, type, value) {
+    const all = getPreferenceData();
+
+    if (!all[store]) {
+      all[store] = defaultPreference();
+    }
+
+    all[store][type] = value;
+
+    localStorage.setItem(
+      PREF_KEY,
+      JSON.stringify(all)
+    );
+  }
+
+  function getColumns(store, type) {
+    const base = type === "summary"
+      ? SUMMARY_COLUMNS
+      : DETAIL_COLUMNS;
+
+    const pref = getPreference(store, type);
+    const custom = Array.isArray(pref.custom)
+      ? pref.custom
+      : [];
+
+    const combined = base.concat(
+      custom.map(function (column) {
+        return [column.key, column.label];
+      })
+    );
+
+    const byKey = new Map(
+      combined.map(function (column) {
+        return [column[0], column];
+      })
+    );
+
+    const ordered = [];
+
+    (pref.order || []).forEach(function (key) {
+      if (byKey.has(key)) {
+        ordered.push(byKey.get(key));
+        byKey.delete(key);
+      }
+    });
+
+    byKey.forEach(function (column) {
+      ordered.push(column);
+    });
+
+    return ordered.filter(function (column) {
+      return !(pref.hidden || []).includes(column[0]);
+    });
   }
 
   function getProducts() {
-    const products = CORE.getProducts();
+    const products = requireCore().getProducts();
 
     if (!Array.isArray(products)) {
-      throw new Error("পণ্যের ডেটা সঠিকভাবে পাওয়া যায়নি।");
+      throw new Error("পণ্যের ডেটা সঠিক অ্যারে নয়।");
     }
 
     return products;
   }
 
-  function getProductId(product) {
-    return String(
-      product.productId ||
-      product.id ||
-      product.ProductID ||
-      product.productCode ||
-      ""
-    ).trim();
+  function getStoreProducts(store) {
+    const result = [];
+
+    getProducts().forEach(function (product) {
+      try {
+        const batches = getBatches(product, store);
+        const stock = getStock(product, store);
+
+        if (stock > 0 || batches.some(function (batch) {
+          return number(batch.qty) > 0;
+        })) {
+          result.push(product);
+        }
+      } catch (error) {
+        console.warn(
+          "স্টোর পণ্য পড়া যায়নি:",
+          getProductId(product),
+          error
+        );
+      }
+    });
+
+    return result;
   }
 
-  function getCategory(product) {
-    return String(
-      product.category ||
-      product.productCategory ||
-      product.categoryName ||
-      "অন্যান্য"
-    ).trim() || "অন্যান্য";
+  function getStoreTotals(products, store) {
+    let quantity = 0;
+    let value = 0;
+
+    products.forEach(function (product) {
+      quantity += getStock(product, store);
+      value += getStockValue(product, store);
+    });
+
+    return {
+      products: products.length,
+      quantity: quantity,
+      value: value
+    };
   }
 
-  function getProductName(product) {
-    return String(
-      product.name ||
-      product.productName ||
-      product.title ||
-      "নাম নেই"
-    );
-  }
+  function safePhotoURL(value) {
+    if (!value) return "";
 
-  function getStoreName(store) {
-    return store === "main"
-      ? "মেইন স্টোর"
-      : "সংরক্ষিত স্টোর";
-  }
+    const url = String(value).trim();
 
-  function getStock(product, store) {
-    return number(CORE.getStock(product, store));
-  }
+    if (
+      /^data:image\/(png|jpeg|jpg|webp);base64,/i.test(url)
+    ) {
+      return url;
+    }
 
-  function getAverageCost(product, store) {
-    return number(CORE.getAverageCost(product, store));
-  }
+    try {
+      const parsed = new URL(url, window.location.href);
 
-  function getSalePrice(product) {
-    return number(
-      product.salePrice ??
-      product.sellingPrice ??
-      product.price
-    );
+      if (
+        parsed.protocol === "https:" ||
+        (
+          parsed.protocol === "http:" &&
+          parsed.origin === window.location.origin
+        )
+      ) {
+        return parsed.href;
+      }
+    } catch (error) {}
+
+    return "";
   }
 
   function getPhoto(product) {
-    return product.photo ||
+    return safePhotoURL(
+      product.photo ||
       product.image ||
       product.imageUrl ||
-      "";
+      product.photoURL
+    );
   }
 
-  function showMessage(container, message, type) {
-    if (!container) return;
+  function getFieldValue(product, key, store, index) {
+    const stock = getStock(product, store);
+    const average = getAverageCost(product, store);
+    const purchase = getPurchasePrice(product, store);
+    const sale = getSalePrice(product);
+    const stockValue = getStockValue(product, store);
 
-    const color = type === "error"
-      ? "#b42318"
-      : type === "success"
-        ? "#087443"
-        : "#174ea6";
-
-    container.innerHTML = `
-      <div style="
-        padding:12px;
-        margin:10px 0;
-        border-radius:8px;
-        background:#f3f6fb;
-        color:${color};
-        overflow-wrap:anywhere;
-      ">${escapeHTML(message)}</div>
-    `;
-  }
-
-  function hasNewStructure(product) {
-    const stocks = product && product.storeStocks;
-
-    if (!stocks) return false;
-
-    return ["main", "reserved"].every(function (store) {
-      const data = stocks[store];
-
-      return Boolean(
-        data &&
-        Array.isArray(data.batches) &&
-        (
-          Array.isArray(data.stockHistory) ||
-          Array.isArray(data.history)
-        )
-      );
-    });
-  }
-
-  function getStoreData(product, store) {
-    if (!hasNewStructure(product)) {
-      throw new Error(
-        "পণ্যের নতুন Store Structure প্রস্তুত নয়।"
-      );
-    }
-
-    return CORE.getStoreData(product, store);
-  }
-
-  function getHistory(data) {
-    if (Array.isArray(data.stockHistory)) {
-      return data.stockHistory;
-    }
-
-    if (Array.isArray(data.history)) {
-      return data.history;
-    }
-
-    return [];
-  }
-
-  /* =====================================================
-     STORAGE SNAPSHOT / RESTORE
-
-     Best-effort rollback only.
-     LocalStorage is not a true transaction database.
-  ===================================================== */
-
-  function captureStorageState() {
-    return {
-      products: localStorage.getItem(PRODUCT_KEY),
-      transfers: localStorage.getItem(TRANSFER_KEY)
+    const values = {
+      serial: index + 1,
+      photo: getPhoto(product),
+      name: getProductName(product),
+      category: product.category || "",
+      subcategory: product.subcategory || "",
+      company: product.company || product.manufacturer || "",
+      brand: product.brand || "",
+      pack: product.pack || product.weight || product.size || "",
+      unit: product.unit || "",
+      productId: getProductId(product),
+      shopSerial: product.shopSerial || "",
+      companyCode: product.companyCode || "",
+      barcode: product.barcode || "",
+      qrCode: product.qrCode || "",
+      status: getProductStatus(product),
+      productStatus: product.productStatus || product.status || "",
+      totalPurchase: product.totalPurchase || product.totalPurchased || "",
+      totalSold: product.totalSold || product.soldQty || "",
+      stock: stock,
+      mainStock: getStock(product, "main"),
+      reservedStock: getStock(product, "reserved"),
+      purchasePrice: purchase,
+      averageCost: average,
+      latestCost: getLatestCost(product, store),
+      salePrice: sale,
+      wholesalePrice: number(product.wholesalePrice),
+      retailPrice: number(product.retailPrice),
+      stockValue: stockValue,
+      salesValue: stock * sale,
+      profit: stock * (sale - average),
+      margin: sale > 0
+        ? ((sale - average) / sale) * 100
+        : 0,
+      supplier: product.supplier || product.supplierName || "",
+      purchaseDate: product.purchaseDate || "",
+      purchaseId: product.purchaseId || "",
+      minimumStock: number(
+        product.minimumStock ||
+        product.minStock ||
+        product.alertStock
+      ),
+      expiryDate: product.expiryDate || "",
+      location: product.location || "",
+      notification: product.notification || "",
+      description: product.description || "",
+      comment: product.comment || product.notes || "",
+      actions: ""
     };
+
+    if (
+      key &&
+      key.indexOf("custom:") === 0
+    ) {
+      const customKey = key.slice(7);
+
+      return product.customFields &&
+        product.customFields[customKey] != null
+        ? product.customFields[customKey]
+        : "";
+    }
+
+    return values[key] == null ? "" : values[key];
   }
 
-  function restoreStorageState(snapshot) {
-    if (!snapshot) {
-      throw new Error("Rollback Snapshot পাওয়া যায়নি।");
+  function renderCell(product, key, store, index) {
+    const value = getFieldValue(product, key, store, index);
+
+    if (key === "photo") {
+      if (!value) return "—";
+
+      return (
+        '<img class="cm-storage-photo" ' +
+        'src="' + escapeHTML(value) + '" ' +
+        'alt="" loading="lazy">'
+      );
     }
 
-    if (snapshot.products === null) {
-      localStorage.removeItem(PRODUCT_KEY);
-    } else {
-      localStorage.setItem(PRODUCT_KEY, snapshot.products);
-    }
-
-    if (snapshot.transfers === null) {
-      localStorage.removeItem(TRANSFER_KEY);
-    } else {
-      localStorage.setItem(TRANSFER_KEY, snapshot.transfers);
+    if (key === "actions") {
+      return (
+        '<button type="button" class="cm-detail-button" ' +
+        'data-cm-action="details" ' +
+        'data-product-id="' + escapeHTML(getProductId(product)) + '">' +
+        "বিস্তারিত" +
+        "</button>"
+      );
     }
 
     if (
-      localStorage.getItem(PRODUCT_KEY) !== snapshot.products ||
-      localStorage.getItem(TRANSFER_KEY) !== snapshot.transfers
+      [
+        "purchasePrice",
+        "averageCost",
+        "latestCost",
+        "salePrice",
+        "wholesalePrice",
+        "retailPrice",
+        "stockValue",
+        "salesValue",
+        "profit"
+      ].includes(key)
     ) {
-      throw new Error("আগের LocalStorage ডেটা সম্পূর্ণ যাচাই করা যায়নি।");
+      return money(value);
     }
 
-    return true;
+    if (key === "margin") {
+      return number(value).toFixed(2) + "%";
+    }
+
+    return escapeHTML(value);
   }
 
-  /* =====================================================
-     PANEL MANAGEMENT
-  ===================================================== */
+  function renderTable(products, store, type) {
+    const columns = getColumns(store, type);
+    const pref = getPreference(store, type);
+    const tableId = "cm-" + store + "-" + type;
 
-  window.CMOpenStore = function (store) {
-    if (!requireCore()) return;
+    let html = "";
 
-    if (store !== "main" && store !== "reserved") return;
+    html += '<section class="cm-table-section">';
+    html += '<div class="cm-table-heading">';
+    html += type === "summary"
+      ? "সামারি টেবিল"
+      : "বিস্তারিত টেবিল";
+    html +=
+      ' <button type="button" class="cm-settings-button" ' +
+      'onclick="CMOpenTableSettings(\'' +
+      store + "','" + type +
+      '\')">টেবিল সেটিংস</button>';
+    html += "</div>";
 
-    window.CMClosePanels();
+    html += '<div class="cm-table-layout">';
 
-    if (store === "main" && mainPanel) {
-      mainPanel.hidden = false;
+    html +=
+      '<div class="cm-table-vertical-track" ' +
+      'data-scroll-target="' + tableId + '">' +
+      '<div class="cm-table-vertical-thumb"></div>' +
+      "</div>";
+
+    html += '<div class="cm-table-scroll" id="' +
+      tableId + '">';
+
+    html += '<table class="cm-storage-table">';
+
+    html += "<thead><tr>";
+
+    columns.forEach(function (column) {
+      const key = column[0];
+      const width = pref.widths &&
+        pref.widths[key]
+        ? Number(pref.widths[key])
+        : 130;
+
+      html +=
+        '<th draggable="true" ' +
+        'data-column="' + escapeHTML(key) + '" ' +
+        'style="width:' + width + 'px;min-width:' +
+        width + 'px">' +
+        '<span>' + escapeHTML(column[1]) + "</span>" +
+        '<span class="cm-resize-handle" ' +
+        'data-resize-column="' + escapeHTML(key) + '"></span>' +
+        "</th>";
+    });
+
+    html += "</tr></thead><tbody>";
+
+    products.forEach(function (product, index) {
+      html += "<tr>";
+
+      columns.forEach(function (column) {
+        html +=
+          '<td data-column="' +
+          escapeHTML(column[0]) +
+          '">' +
+          renderCell(product, column[0], store, index) +
+          "</td>";
+      });
+
+      html += "</tr>";
+    });
+
+    if (!products.length) {
+      html +=
+        '<tr><td colspan="' + columns.length +
+        '">এই স্টোরে প্রদর্শনের মতো পণ্য নেই।</td></tr>';
     }
 
-    if (store === "reserved" && reservedPanel) {
-      reservedPanel.hidden = false;
-    }
+    html += "</tbody></table></div>";
 
-    currentPage[store] = 1;
-    window.CMRenderStore(store);
-  };
+    html +=
+      '<div class="cm-table-horizontal-track" ' +
+      'data-scroll-target="' + tableId + '">' +
+      '<div class="cm-table-horizontal-thumb"></div>' +
+      "</div>";
 
-  window.CMOpenTransfer = function () {
-    if (!requireCore()) return;
+    html += "</div></section>";
 
-    window.CMClosePanels();
-
-    if (transferPanel) {
-      transferPanel.hidden = false;
-    }
-
-    pendingTransfer = null;
-
-    if (transferPreview) {
-      transferPreview.innerHTML = "";
-    }
-
-    updateTransferProducts();
-  };
-
-  window.CMClosePanels = function () {
-    if (mainPanel) mainPanel.hidden = true;
-    if (reservedPanel) reservedPanel.hidden = true;
-    if (transferPanel) transferPanel.hidden = true;
-  };
-
-  /* =====================================================
-     MIGRATION STATUS
-  ===================================================== */
-
-  function getMigrationStatus(products) {
-    const old = products.filter(
-      product => !hasNewStructure(product)
-    );
-
-    return {
-      total: products.length,
-      old: old.length,
-      ready: products.length - old.length
-    };
+    return html;
   }
 
-  function renderMigrationNotice(products) {
-    const status = getMigrationStatus(products);
+  function renderStore(store) {
+  const outputId = store === "main"
+    ? "mainStoreProducts"
+    : "reservedStoreProducts";
 
-    if (status.old === 0) return "";
+  const output = byId(outputId);
+  if (!output) return;
 
-    return `
-      <section style="
-        padding:14px;
-        margin:12px 0;
-        border:1px solid #d6a23a;
-        border-radius:10px;
-        background:#fff9e9;
-      ">
-        <h3>স্টোর ডেটা ও মাইগ্রেশন যাচাই</h3>
+  try {
+    const products = getStoreProducts(store);
+    const groups = new Map();
 
-        <p>মোট পণ্য: ${status.total}</p>
-        <p>নতুন কাঠামোতে প্রস্তুত: ${status.ready}</p>
-        <p>পুরোনো কাঠামোতে রয়েছে: ${status.old}</p>
+    products.forEach(function (product) {
+      const category = getCategory(product);
 
-        <button type="button"
-          onclick="CMPreviewMigration()">
-          মাইগ্রেশন রিপোর্ট দেখুন
-        </button>
-
-        <div id="migrationReport"></div>
-      </section>
-    `;
-  }
-
-  window.CMPreviewMigration = function () {
-    if (!requireCore()) return;
-
-    const output = $("migrationReport");
-    if (!output) return;
-
-    try {
-      const report = CORE.previewMigration();
-
-      if (!report || !Array.isArray(report.issues)) {
-        throw new Error("Migration Report-এর Format সঠিক নয়।");
+      if (!groups.has(category)) {
+        groups.set(category, []);
       }
 
-      let html = `
-        <h3>মাইগ্রেশন যাচাই প্রতিবেদন</h3>
+      groups.get(category).push(product);
+    });
 
-        <p>মোট পণ্য: ${number(report.totalProducts)}</p>
-        <p>আগেই প্রস্তুত: ${number(report.alreadyMigrated)}</p>
-        <p>মাইগ্রেশন প্রয়োজন: ${number(report.needsMigration)}</p>
-        <p>পুরোনো ব্যাচ: ${number(report.oldBatchCount)}</p>
-        <p>পুরোনো ব্যাচের স্টক: ${money(report.oldStockQty)}</p>
-        <p>প্রারম্ভিক স্টক: ${money(report.openingStockQty)}</p>
-        <p>সমস্যা: ${report.issues.length}</p>
+    let html = "";
 
-        <p>
-          অনিশ্চিত Original Batch Lineage:
-          ${number(report.unresolvedLineage)}
-        </p>
-      `;
+    groups.forEach(function (categoryProducts, category) {
+      const totals = getStoreTotals(categoryProducts, store);
 
-      if (report.issues.length) {
-        html += "<h4>সমস্যার তালিকা</h4><ul>";
+      html += '<div class="cm-category-block">';
 
-        report.issues.forEach(function (issue) {
-          html += `
-            <li>
-              ${escapeHTML(
-                issue.productId ||
-                "পণ্য " + (number(issue.productIndex) + 1)
-              )}
-              :
-              ${escapeHTML(
-                issue.reason ||
-                issue.message ||
-                "অজানা সমস্যা"
-              )}
-            </li>
-          `;
-        });
+      html +=
+        '<div class="cm-category-heading">' +
+        escapeHTML(category) +
+        "</div>";
 
-        html += "</ul>";
+      html +=
+        '<div class="cm-category-summary">' +
+        "মোট পণ্য: " + totals.products +
+        "টি　 |　 মোট স্টক: " + totals.quantity +
+        "　 |　 বর্তমান স্টকের ক্রয়মূল্য: " +
+        money(totals.value) +
+        "</div>";
 
-      } else if (number(report.needsMigration) > 0) {
-        html += `
-          <p>
-            রিপোর্ট যাচাই করুন। পুরোনো Transfer Batch-এর
-            Original Batch ID অনুমান করে তৈরি করা হবে না।
-          </p>
+      html += renderTable(categoryProducts, store, "summary");
+      html += renderTable(categoryProducts, store, "detail");
 
-          <button type="button"
-            onclick="CMRunApprovedMigration()">
-            ব্যাকআপসহ মাইগ্রেশন শুরু করুন
-          </button>
-        `;
+      html += "</div>";
+    });
 
-      } else {
-        html += "<p>মাইগ্রেশন প্রয়োজন নেই।</p>";
-      }
-
-      output.innerHTML = html;
-
-    } catch (error) {
-      showMessage(output, error.message, "error");
-    }
-  };
-
-  window.CMRunApprovedMigration = function () {
-    if (!requireCore()) return;
-
-    if (typeof CORE.migrateWithBackup !== "function") {
-      alert("Stock Core Migration সুবিধাটি পাওয়া যায়নি।");
-      return;
+    if (!groups.size) {
+      html =
+        '<div class="cm-category-summary">' +
+        "এই স্টোরে কোনো পণ্য নেই।" +
+        "</div>";
     }
 
-    const confirmed = confirm(
-      "প্রথমে Backup তৈরি হবে। এরপর Migration চালানো হবে।\n\n" +
-      "আপনি কি রিপোর্ট যাচাই করে অনুমোদন করছেন?"
+    output.innerHTML = html;
+    bindTableInteractions(output, store);
+
+  } catch (error) {
+    console.error(error);
+
+    output.innerHTML =
+      '<div class="cm-storage-error">' +
+      escapeHTML(error.message || "স্টোর প্রদর্শন করা যায়নি।") +
+      "</div>";
+  }
+}
+
+  function renderAll() {
+    renderStore("main");
+    renderStore("reserved");
+  }
+
+  function bindTableInteractions(root, store) {
+    root.querySelectorAll(".cm-table-horizontal-track")
+      .forEach(bindHorizontalTrack);
+
+    root.querySelectorAll(".cm-table-vertical-track")
+      .forEach(bindVerticalTrack);
+
+    root.querySelectorAll(".cm-resize-handle")
+      .forEach(function (handle) {
+        bindResize(handle, store);
+      });
+
+    root.querySelectorAll("th[draggable='true']")
+      .forEach(function (header) {
+        bindColumnReorder(header, store);
+      });
+  }
+
+  function bindHorizontalTrack(track) {
+    const target = byId(track.dataset.scrollTarget);
+    const thumb = track.querySelector(
+      ".cm-table-horizontal-thumb"
     );
 
-    if (!confirmed) return;
+    if (!target || !thumb) return;
 
-    try {
-      const report = CORE.previewMigration();
+    function update() {
+      const max = target.scrollWidth - target.clientWidth;
+      const ratio = target.clientWidth / target.scrollWidth;
 
-      if (
-        !report ||
-        !Array.isArray(report.issues) ||
-        report.issues.length > 0 ||
-        number(report.blocked) > 0
-      ) {
-        throw new Error(
-          "Migration Report-এ সমস্যা রয়েছে। আগে সমাধান করুন।"
+      const width = Math.max(
+        24,
+        track.clientWidth * (
+          Number.isFinite(ratio) ? ratio : 1
+        )
+      );
+
+      thumb.style.width = width + "px";
+
+      const travel = track.clientWidth - width;
+
+      thumb.style.transform =
+        "translateX(" +
+        (
+          max > 0
+            ? travel * target.scrollLeft / max
+            : 0
+        ) +
+        "px)";
+    }
+
+    target.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+
+    let startX = 0;
+    let startScroll = 0;
+
+    thumb.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+
+      startX = event.clientX;
+      startScroll = target.scrollLeft;
+
+      thumb.setPointerCapture(event.pointerId);
+    });
+
+    thumb.addEventListener("pointermove", function (event) {
+      if (!thumb.hasPointerCapture(event.pointerId)) return;
+
+      const max = target.scrollWidth - target.clientWidth;
+      const travel = track.clientWidth - thumb.offsetWidth;
+
+      if (travel <= 0) return;
+
+      target.scrollLeft =
+        startScroll +
+        ((event.clientX - startX) / travel) * max;
+    });
+
+    thumb.addEventListener("pointerup", function (event) {
+      if (thumb.hasPointerCapture(event.pointerId)) {
+        thumb.releasePointerCapture(event.pointerId);
+      }
+    });
+
+    track.addEventListener("pointerdown", function (event) {
+      if (event.target === thumb) return;
+
+      const rect = track.getBoundingClientRect();
+      const ratio = (event.clientX - rect.left) /
+        Math.max(1, rect.width);
+
+      target.scrollLeft =
+        ratio * (target.scrollWidth - target.clientWidth);
+    });
+
+    update();
+    setTimeout(update, 100);
+  }
+
+  function bindVerticalTrack(track) {
+    const target = byId(track.dataset.scrollTarget);
+    const thumb = track.querySelector(
+      ".cm-table-vertical-thumb"
+    );
+
+    if (!target || !thumb) return;
+
+    function update() {
+      const max = target.scrollHeight - target.clientHeight;
+      const ratio = target.clientHeight / target.scrollHeight;
+
+      const height = Math.max(
+        24,
+        track.clientHeight * (
+          Number.isFinite(ratio) ? ratio : 1
+        )
+      );
+
+      thumb.style.height = height + "px";
+
+      const travel = track.clientHeight - height;
+
+      thumb.style.transform =
+        "translateY(" +
+        (
+          max > 0
+            ? travel * target.scrollTop / max
+            : 0
+        ) +
+        "px)";
+    }
+
+    target.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+
+    let startY = 0;
+    let startScroll = 0;
+
+    thumb.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+
+      startY = event.clientY;
+      startScroll = target.scrollTop;
+
+      thumb.setPointerCapture(event.pointerId);
+    });
+
+    thumb.addEventListener("pointermove", function (event) {
+      if (!thumb.hasPointerCapture(event.pointerId)) return;
+
+      const max = target.scrollHeight - target.clientHeight;
+      const travel = track.clientHeight - thumb.offsetHeight;
+
+      if (travel <= 0) return;
+
+      target.scrollTop =
+        startScroll +
+        ((event.clientY - startY) / travel) * max;
+    });
+
+    thumb.addEventListener("pointerup", function (event) {
+      if (thumb.hasPointerCapture(event.pointerId)) {
+        thumb.releasePointerCapture(event.pointerId);
+      }
+    });
+
+    track.addEventListener("pointerdown", function (event) {
+      if (event.target === thumb) return;
+
+      const rect = track.getBoundingClientRect();
+      const ratio = (event.clientY - rect.top) /
+        Math.max(1, rect.height);
+
+      target.scrollTop =
+        ratio * (target.scrollHeight - target.clientHeight);
+    });
+
+    update();
+    setTimeout(update, 100);
+  }
+
+  function bindResize(handle, store) {
+    handle.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const th = handle.closest("th");
+      const table = th && th.closest("table");
+
+      if (!th || !table) return;
+
+      const key = th.dataset.column;
+      const startX = event.clientX;
+      const startWidth = th.getBoundingClientRect().width;
+
+      const type = table.closest(".cm-table-section")
+        .querySelector(".cm-table-heading")
+        .textContent.includes("সামারি")
+        ? "summary"
+        : "detail";
+
+      handle.setPointerCapture(event.pointerId);
+
+      function move(moveEvent) {
+        if (!handle.hasPointerCapture(moveEvent.pointerId)) return;
+
+        const width = Math.max(
+          65,
+          Math.min(
+            600,
+            startWidth + moveEvent.clientX - startX
+          )
         );
+
+        th.style.width = width + "px";
+        th.style.minWidth = width + "px";
+
+        const index = Array.prototype.indexOf.call(
+          th.parentElement.children,
+          th
+        );
+
+        table.querySelectorAll("tbody tr").forEach(function (row) {
+          const cell = row.children[index];
+
+          if (cell) {
+            cell.style.width = width + "px";
+            cell.style.minWidth = width + "px";
+          }
+        });
       }
 
-      if (number(report.needsMigration) <= 0) {
-        throw new Error("Migration করার মতো পণ্য নেই।");
+      function finish() {
+        const pref = getPreference(store, type);
+        const width = Math.round(
+          th.getBoundingClientRect().width
+        );
+
+        pref.widths[key] = width;
+        savePreference(store, type, pref);
+
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", finish);
+        handle.removeEventListener("pointercancel", finish);
       }
 
-      const result = CORE.migrateWithBackup();
-
-      if (!result || result.success !== true) {
-        throw new Error("Migration সফল হয়েছে বলে যাচাই করা যায়নি।");
-      }
-
-      alert(
-        "Migration সম্পন্ন হয়েছে।\n" +
-        "মোট পণ্য: " + number(result.totalProducts) +
-        "\nMigration করা হয়েছে: " + number(result.migrated) +
-        "\nঅনিশ্চিত Lineage: " + number(result.unresolvedLineage)
-      );
-
-      window.CMRenderStore("main");
-
-    } catch (error) {
-      alert("Migration বন্ধ: " + error.message);
-    }
-  };
-
-  /* =====================================================
-     STORE PRODUCT FILTER
-  ===================================================== */
-
-  function getStoreProducts(store) {
-    const products = getProducts();
-
-    return products.filter(function (product) {
-      if (!hasNewStructure(product)) return false;
-
-      const stock = getStock(product, store);
-      const data = getStoreData(product, store);
-
-      return (
-        stock > 0 ||
-        data.batches.length > 0 ||
-        getHistory(data).length > 0
-      );
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", finish);
+      handle.addEventListener("pointercancel", finish);
     });
   }
 
-  function getSearchText(product) {
-    return [
-      getProductName(product),
-      getProductId(product),
-      getCategory(product),
-      product.company,
-      product.companyName,
-      product.brand,
-      product.barcode,
-      product.shopSerial,
-      product.description
-    ].join(" ").toLowerCase();
+  function bindColumnReorder(header, store) {
+    header.addEventListener("dragstart", function (event) {
+      const key = header.dataset.column;
+
+      event.dataTransfer.setData("text/plain", key);
+      event.dataTransfer.effectAllowed = "move";
+    });
+
+    header.addEventListener("dragover", function (event) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    });
+
+    header.addEventListener("drop", function (event) {
+      event.preventDefault();
+
+      const from = event.dataTransfer.getData("text/plain");
+      const to = header.dataset.column;
+
+      if (!from || !to || from === to) return;
+
+      const table = header.closest("table");
+      const section = table.closest(".cm-table-section");
+
+      const type = section.querySelector(".cm-table-heading")
+        .textContent.includes("সামারি")
+        ? "summary"
+        : "detail";
+
+      const pref = getPreference(store, type);
+      const order = (pref.order || []).slice();
+
+      const fromIndex = order.indexOf(from);
+      const toIndex = order.indexOf(to);
+
+      if (fromIndex < 0 || toIndex < 0) return;
+
+      order.splice(fromIndex, 1);
+      order.splice(toIndex, 0, from);
+
+      pref.order = order;
+      savePreference(store, type, pref);
+
+      renderStore(store);
+    });
   }
 
-  /* =====================================================
-     PRODUCT DETAILS BUTTON
-  ===================================================== */
+  function CMOpenTableSettings(store, type) {
+    if (!STORES.includes(store)) return;
 
-  function detailsButton(product, store) {
-    return `
-      <button type="button"
-        data-cm-action="details"
-        data-product-id="${escapeHTML(getProductId(product))}"
-        data-store="${escapeHTML(store)}">
-        বিস্তারিত
-      </button>
-    `;
-  }
+    if (type !== "summary" && type !== "detail") return;
 
-  document.addEventListener("click", function (event) {
-    const target = event.target;
+    state.settingsStore = store;
+    state.settingsType = type;
 
-    if (!target || typeof target.closest !== "function") return;
+    const columns = type === "summary"
+      ? SUMMARY_COLUMNS
+      : DETAIL_COLUMNS;
 
-    const button = target.closest('[data-cm-action="details"]');
-
-    if (!button) return;
-
-    window.CMShowProductDetails(
-      button.getAttribute("data-product-id"),
-      button.getAttribute("data-store")
+    const pref = getPreference(store, type);
+    const allColumns = columns.concat(
+      (pref.custom || []).map(function (column) {
+        return [column.key, column.label];
+      })
     );
-  });
 
-  /* =====================================================
-     CATEGORY TABLES
-  ===================================================== */
+    let modal = byId("cmStorageSettingsModal");
 
-  function renderProductRow(product, store) {
-    const stock = getStock(product, store);
-    const cost = getAverageCost(product, store);
-    const salePrice = getSalePrice(product);
-    const photo = safePhotoURL(getPhoto(product));
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "cmStorageSettingsModal";
+      modal.className = "cm-storage-modal";
+      document.body.appendChild(modal);
+    }
 
-    const photoHTML = photo
-      ? `
-        <img
-          src="${escapeHTML(photo)}"
-          alt="পণ্যের ছবি"
-          loading="lazy"
-          style="
-            width:48px;
-            height:48px;
-            object-fit:contain;
-            border-radius:6px;
-          "
-        >
-      `
-      : "ছবি নেই";
+    let html =
+      '<div class="cm-storage-modal-content">' +
+      '<button type="button" class="cm-modal-close" ' +
+      'onclick="CMCloseTableSettings()">বন্ধ করুন</button>' +
+      "<h3>" + escapeHTML(STORE_LABELS[store]) +
+      " — " +
+      (type === "summary" ? "সামারি" : "বিস্তারিত") +
+      " সেটিংস</h3>";
 
-    return `
-      <tr>
-        <td>${photoHTML}</td>
-        <td>${escapeHTML(getProductName(product))}</td>
-        <td>${escapeHTML(getProductId(product))}</td>
-        <td>${escapeHTML(product.company || product.companyName || "—")}</td>
-        <td>${escapeHTML(product.brand || "—")}</td>
-        <td>${escapeHTML(product.weight || product.packSize || product.size || "—")}</td>
-        <td>${escapeHTML(product.unit || "—")}</td>
-        <td>${money(cost)} টাকা</td>
-        <td>${money(salePrice)} টাকা</td>
-        <td><strong>${money(stock)}</strong></td>
-        <td>${detailsButton(product, store)}</td>
-      </tr>
-    `;
+    html += "<p>যে কলাম দেখাতে চান সেগুলো নির্বাচন করুন।</p>";
+
+    allColumns.forEach(function (column) {
+      const hidden = (pref.hidden || []).includes(column[0]);
+
+      html +=
+        '<label class="cm-setting-row">' +
+        '<input type="checkbox" data-cm-column-visible="' +
+        escapeHTML(column[0]) + '"' +
+        (hidden ? "" : " checked") +
+        "> " +
+        escapeHTML(column[1]) +
+        "</label>";
+    });
+
+    html +=
+      '<label class="cm-setting-row">সারির উচ্চতা: ' +
+      '<input type="number" min="32" max="120" ' +
+      'id="cmStorageRowHeight" value="' +
+      number(pref.rowHeight || 48) +
+      '"></label>';
+
+    html +=
+      '<hr><h4>নিজস্ব কলাম যোগ করুন</h4>' +
+      '<input id="cmCustomColumnLabel" ' +
+      'placeholder="কলামের নাম">' +
+      '<button type="button" onclick="CMAddCustomColumn()">' +
+      "কলাম যোগ করুন</button>";
+
+    html +=
+      '<button type="button" onclick="CMSaveTableSettings()">' +
+      "সেটিংস সংরক্ষণ করুন</button>" +
+      "</div>";
+
+    modal.innerHTML = html;
+    modal.style.display = "flex";
   }
 
-  function renderCategoryTable(category, products, store) {
-    const rows = products.map(
-      product => renderProductRow(product, store)
-    ).join("");
+  function CMCloseTableSettings() {
+    const modal = byId("cmStorageSettingsModal");
 
-    return `
-      <section class="category-storage-section"
-        style="
-          margin:18px 0;
-          padding:12px;
-          border:1px solid #ddd;
-          border-radius:10px;
-        ">
-
-        <h3>${escapeHTML(category)}</h3>
-        <p>পণ্য সংখ্যা: ${products.length}</p>
-
-        <div style="overflow-x:auto">
-          <table style="
-            width:100%;
-            min-width:1050px;
-            border-collapse:collapse;
-          ">
-            <thead>
-              <tr>
-                <th>ছবি</th>
-                <th>পণ্যের নাম</th>
-                <th>Product ID</th>
-                <th>কোম্পানি</th>
-                <th>ব্র্যান্ড</th>
-                <th>ওজন/প্যাক</th>
-                <th>ইউনিট</th>
-                <th>গড় ক্রয়মূল্য</th>
-                <th>বিক্রয়মূল্য</th>
-                <th>স্টক</th>
-                <th>সম্পূর্ণ তথ্য</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </section>
-    `;
+    if (modal) modal.style.display = "none";
   }
 
-  /* =====================================================
-     PRODUCT DETAILS
-  ===================================================== */
+  function CMSaveTableSettings() {
+    const store = state.settingsStore;
+    const type = state.settingsType;
 
-  window.CMShowProductDetails = function (productId, store) {
-    if (!requireCore()) return;
+    if (!store || !type) return;
 
-    if (store !== "main" && store !== "reserved") {
-      alert("সঠিক Store নির্বাচন করা হয়নি।");
+    const pref = getPreference(store, type);
+    const hidden = [];
+
+    document.querySelectorAll(
+      "[data-cm-column-visible]"
+    ).forEach(function (input) {
+      if (!input.checked) {
+        hidden.push(input.dataset.cmColumnVisible);
+      }
+    });
+
+    pref.hidden = hidden;
+
+    const heightInput = byId("cmStorageRowHeight");
+    const height = heightInput
+      ? number(heightInput.value)
+      : 48;
+
+    pref.rowHeight = Math.max(
+      32,
+      Math.min(120, height || 48)
+    );
+
+    savePreference(store, type, pref);
+
+    CMCloseTableSettings();
+    renderStore(store);
+  }
+
+  function CMAddCustomColumn() {
+    const store = state.settingsStore;
+    const type = state.settingsType;
+
+    if (!store || !type) return;
+
+    const input = byId("cmCustomColumnLabel");
+    const label = input
+      ? input.value.trim()
+      : "";
+
+    if (!label) {
+      alert("কলামের নাম লিখুন।");
       return;
     }
 
+    const pref = getPreference(store, type);
+    const custom = pref.custom || [];
+
+    const key = "custom:" +
+      Date.now().toString(36) +
+      Math.random().toString(36).slice(2, 7);
+
+    custom.push({
+      key: key,
+      label: label
+    });
+
+    pref.custom = custom;
+    pref.order = (pref.order || []).concat(key);
+
+    savePreference(store, type, pref);
+
+    alert(
+      "নিজস্ব কলাম তৈরি হয়েছে। " +
+      "এই কলামের প্রতিটি পণ্যের ঘরে ক্লিক করে মান যোগ করতে পারবেন।"
+    );
+
+    CMOpenTableSettings(store, type);
+  }
+
+  function openCustomValueEditor(productId, key) {
     const products = getProducts();
 
-    const product = products.find(
-      item => getProductId(item) === String(productId)
-    );
+    const product = products.find(function (item) {
+      return getProductId(item) === productId;
+    });
+
+    if (!product) return;
+
+    const value = product.customFields &&
+      product.customFields[key.slice(7)] != null
+      ? product.customFields[key.slice(7)]
+      : "";
+
+    const next = prompt("নিজস্ব কলামের মান লিখুন:", value);
+
+    if (next === null) return;
+
+    if (!product.customFields) {
+      product.customFields = {};
+    }
+
+    product.customFields[key.slice(7)] = next;
+
+    const saved = requireCore().saveProducts(products);
+
+    if (saved === false) {
+      alert("তথ্য সংরক্ষণ করা যায়নি।");
+      return;
+    }
+
+    renderAll();
+  }
+
+  function CMShowProductDetails(productId) {
+    const product = getProducts().find(function (item) {
+      return getProductId(item) === String(productId);
+    });
 
     if (!product) {
       alert("পণ্য পাওয়া যায়নি।");
       return;
     }
 
-    if (!hasNewStructure(product)) {
-      alert("পণ্যের Store Structure প্রস্তুত নয়।");
-      return;
-    }
-
-    const data = getStoreData(product, store);
-    const batches = data.batches;
-    const history = getHistory(data);
-
-    const details = [
-      ["পণ্যের নাম", getProductName(product)],
-      ["Product ID", getProductId(product)],
-      ["ক্যাটাগরি", getCategory(product)],
-      ["কোম্পানি", product.company || product.companyName],
-      ["ব্র্যান্ড", product.brand],
-      ["ওজন/প্যাক", product.weight || product.packSize || product.size],
-      ["ইউনিট", product.unit],
-      ["বারকোড", product.barcode],
-      ["দোকানের সিরিয়াল", product.shopSerial],
-      ["কোম্পানি কোড", product.companyCode],
-      ["ক্রয়মূল্য", product.purchasePrice],
-      ["বিক্রয়মূল্য", getSalePrice(product)],
-      ["বিবরণ", product.description],
-      ["নিবন্ধনের তারিখ", product.createdAt || product.registrationDate],
-      ["বর্তমান স্টক", getStock(product, store)],
-      ["গড় ক্রয়মূল্য", getAverageCost(product, store)],
-      ["স্টোর", getStoreName(store)]
-    ];
-
-    let html = `
-      <section style="
-        position:fixed;
-        inset:0;
-        z-index:9999;
-        overflow:auto;
-        background:#fff;
-        color:#222;
-        padding:16px;
-      ">
-        <button type="button"
-          onclick="CMCloseProductDetails()">
-          ✕ বন্ধ করুন
-        </button>
-
-        <h2>পণ্যের সম্পূর্ণ তথ্য</h2>
-        <h3>${escapeHTML(getProductName(product))}</h3>
-
-        <div style="overflow-x:auto">
-          <table style="width:100%;border-collapse:collapse">
-    `;
-
-    details.forEach(function (item) {
-      html += `
-        <tr>
-          <th style="text-align:left;padding:8px;border:1px solid #ddd">
-            ${escapeHTML(item[0])}
-          </th>
-          <td style="padding:8px;border:1px solid #ddd">
-            ${escapeHTML(item[1] ?? "—")}
-          </td>
-        </tr>
-      `;
-    });
-
-    html += `
-          </table>
-        </div>
-
-        <h3>ব্যাচভিত্তিক স্টক ও ক্রয় ইতিহাস</h3>
-
-        <div style="overflow-x:auto">
-          <table style="width:100%;border-collapse:collapse">
-            <thead>
-              <tr>
-                <th>ব্যাচ ID</th>
-                <th>Original Batch ID</th>
-                <th>Transfer Batch ID</th>
-                <th>Transfer ID</th>
-                <th>উৎস ব্যাচ</th>
-                <th>তারিখ</th>
-                <th>অবশিষ্ট</th>
-                <th>ক্রয়মূল্য</th>
-                <th>সরবরাহকারী</th>
-                <th>Purchase ID</th>
-                <th>Lineage Status</th>
-              </tr>
-            </thead>
-            <tbody>
-    `;
-
-    if (!batches.length) {
-      html += '<tr><td colspan="11">কোনো ব্যাচ নেই</td></tr>';
-    }
-
-    batches.forEach(function (batch) {
-      const lineage = CORE.getLineageStatus(batch, product);
-
-      html += `
-        <tr>
-          <td>${escapeHTML(batch.batchId || "—")}</td>
-          <td>${escapeHTML(batch.originalBatchId || "—")}</td>
-          <td>${escapeHTML(batch.transferBatchId || "—")}</td>
-          <td>${escapeHTML(batch.transferId || "—")}</td>
-          <td>${escapeHTML(batch.sourceBatchId || "—")}</td>
-          <td>${escapeHTML(batch.date || "—")}</td>
-          <td>${money(batch.remainingQty ?? batch.qty ?? batch.quantity)}</td>
-          <td>${money(batch.cost ?? batch.purchasePrice)}</td>
-          <td>${escapeHTML(batch.supplier || "—")}</td>
-          <td>${escapeHTML(batch.purchaseId || "—")}</td>
-          <td>${escapeHTML(lineage)}</td>
-        </tr>
-      `;
-    });
-
-    html += `
-            </tbody>
-          </table>
-        </div>
-
-        <h3>স্টক পরিবর্তনের সম্পূর্ণ ইতিহাস</h3>
-
-        <div style="overflow-x:auto">
-          <table style="width:100%;border-collapse:collapse">
-            <thead>
-              <tr>
-                <th>তারিখ</th>
-                <th>ধরন</th>
-                <th>পরিমাণ</th>
-                <th>নোট</th>
-                <th>Batch ID</th>
-                <th>Original Batch ID</th>
-                <th>Transfer Batch ID</th>
-                <th>Transfer ID</th>
-                <th>Purchase ID</th>
-              </tr>
-            </thead>
-            <tbody>
-    `;
-
-    if (!history.length) {
-      html += '<tr><td colspan="9">কোনো ইতিহাস নেই</td></tr>';
-    }
-
-    history.slice().reverse().forEach(function (item) {
-      html += `
-        <tr>
-          <td>${escapeHTML(item.date || "—")}</td>
-          <td>${escapeHTML(item.type || "—")}</td>
-          <td>${money(item.qty)}</td>
-          <td>${escapeHTML(item.note || item.reason || "—")}</td>
-          <td>${escapeHTML(item.batchId || "—")}</td>
-          <td>${escapeHTML(item.originalBatchId || "—")}</td>
-          <td>${escapeHTML(item.transferBatchId || "—")}</td>
-          <td>${escapeHTML(item.transferId || "—")}</td>
-          <td>${escapeHTML(item.purchaseId || "—")}</td>
-        </tr>
-      `;
-    });
-
-    html += `
-            </tbody>
-          </table>
-        </div>
-      </section>
-    `;
-
-    let modal = $("cmProductDetailsModal");
+    let modal = byId("cmProductDetailsModal");
 
     if (!modal) {
       modal = document.createElement("div");
       modal.id = "cmProductDetailsModal";
+      modal.className = "cm-storage-modal";
       document.body.appendChild(modal);
     }
 
+    const fields = [
+      ["পণ্যের নাম", getProductName(product)],
+      ["Product ID", getProductId(product)],
+      ["ক্যাটাগরি", product.category],
+      ["কোম্পানি", product.company],
+      ["ব্র্যান্ড", product.brand],
+      ["একক", product.unit],
+      ["প্রধান স্টক", getStock(product, "main")],
+      ["সংরক্ষিত স্টক", getStock(product, "reserved")],
+      ["মোট স্টক", getStock(product, "main") + getStock(product, "reserved")],
+      ["অবস্থা", getProductStatus(product)]
+    ];
+
+    let html =
+      '<div class="cm-storage-modal-content">' +
+      '<button type="button" class="cm-modal-close" ' +
+      'onclick="CMCloseProductDetails()">বন্ধ করুন</button>' +
+      "<h3>পণ্যের বিস্তারিত</h3>";
+
+    fields.forEach(function (field) {
+      html +=
+        '<div class="cm-detail-line"><strong>' +
+        escapeHTML(field[0]) +
+        ":</strong> " +
+        escapeHTML(field[1] == null ? "—" : field[1]) +
+        "</div>";
+    });
+
+    html += "</div>";
+
     modal.innerHTML = html;
-  };
-
-  window.CMCloseProductDetails = function () {
-    const modal = $("cmProductDetailsModal");
-
-    if (modal) modal.remove();
-  };
-
-  /* =====================================================
-     RENDER STORE
-  ===================================================== */
-
-  window.CMRenderStore = function (store) {
-    if (!requireCore()) return;
-
-    if (store !== "main" && store !== "reserved") return;
-
-    const container = store === "main"
-      ? mainOutput
-      : reservedOutput;
-
-    const searchInput = store === "main"
-      ? $("mainStoreSearch")
-      : $("reservedStoreSearch");
-
-    if (!container) return;
-
-    try {
-      let products = getStoreProducts(store);
-      const allProducts = getProducts();
-
-      const migrationNotice =
-        renderMigrationNotice(allProducts);
-
-      const query = String(searchInput?.value || "")
-        .trim()
-        .toLowerCase();
-
-      if (query) {
-        products = products.filter(
-          product => getSearchText(product).includes(query)
-        );
-      }
-
-      if (store === "reserved") {
-        const start = (currentPage.reserved - 1) * PAGE_SIZE;
-
-        const pageProducts = products.slice(
-          start,
-          start + PAGE_SIZE
-        );
-
-        let html = migrationNotice;
-
-        html += `
-          <p>মোট পণ্য: ${products.length}</p>
-
-          <div style="overflow-x:auto">
-            <table style="
-              width:100%;
-              min-width:650px;
-              border-collapse:collapse;
-            ">
-              <thead>
-                <tr>
-                  <th>পণ্যের নাম</th>
-                  <th>ক্যাটাগরি</th>
-                  <th>Product ID</th>
-                  <th>বর্তমান পরিমাণ</th>
-                  <th>বিস্তারিত</th>
-                </tr>
-              </thead>
-              <tbody>
-        `;
-
-        pageProducts.forEach(function (product) {
-          html += `
-            <tr>
-              <td>${escapeHTML(getProductName(product))}</td>
-              <td>${escapeHTML(getCategory(product))}</td>
-              <td>${escapeHTML(getProductId(product))}</td>
-              <td>${money(getStock(product, "reserved"))}</td>
-              <td>${detailsButton(product, "reserved")}</td>
-            </tr>
-          `;
-        });
-
-        if (!pageProducts.length) {
-          html += `
-            <tr>
-              <td colspan="5">কোনো পণ্য পাওয়া যায়নি।</td>
-            </tr>
-          `;
-        }
-
-        const maxPage = Math.max(
-          1,
-          Math.ceil(products.length / PAGE_SIZE)
-        );
-
-        html += `
-              </tbody>
-            </table>
-          </div>
-
-          <p>পৃষ্ঠা ${currentPage.reserved} / ${maxPage}</p>
-
-          <button type="button"
-            onclick="CMChangePage('reserved',-1)"
-            ${currentPage.reserved <= 1 ? "disabled" : ""}>
-            আগের পৃষ্ঠা
-          </button>
-
-          <button type="button"
-            onclick="CMChangePage('reserved',1)"
-            ${currentPage.reserved >= maxPage ? "disabled" : ""}>
-            পরের পৃষ্ঠা
-          </button>
-        `;
-
-        container.innerHTML = html;
-        return;
-      }
-
-      const categories = Object.create(null);
-
-      products.forEach(function (product) {
-        const category = getCategory(product);
-
-        if (!categories[category]) {
-          categories[category] = [];
-        }
-
-        categories[category].push(product);
-      });
-
-      const categoryNames = Object.keys(categories).sort(
-        (a, b) => a.localeCompare(b, "bn")
-      );
-
-      let html = migrationNotice;
-
-      html += `<p>মেইন স্টোরে মোট পণ্য: ${products.length}</p>`;
-
-      if (!categoryNames.length) {
-        html += "<p>মেইন স্টোরে কোনো পণ্য পাওয়া যায়নি।</p>";
-      }
-
-      categoryNames.forEach(function (category) {
-        html += renderCategoryTable(
-          category,
-          categories[category],
-          "main"
-        );
-      });
-
-      container.innerHTML = html;
-
-    } catch (error) {
-      showMessage(container, error.message, "error");
-    }
-  };
-
-  window.CMChangePage = function (store, direction) {
-    if (store !== "main" && store !== "reserved") return;
-
-    try {
-      const filtered = getStoreProducts(store);
-
-      const searchInput = store === "main"
-        ? $("mainStoreSearch")
-        : $("reservedStoreSearch");
-
-      const query = String(searchInput?.value || "")
-        .trim()
-        .toLowerCase();
-
-      const products = filtered.filter(
-        product => !query || getSearchText(product).includes(query)
-      );
-
-      const maxPage = Math.max(
-        1,
-        Math.ceil(products.length / PAGE_SIZE)
-      );
-
-      currentPage[store] = Math.min(
-        maxPage,
-        Math.max(1, currentPage[store] + number(direction))
-      );
-
-      window.CMRenderStore(store);
-
-    } catch (error) {
-      const container = store === "main"
-        ? mainOutput
-        : reservedOutput;
-
-      showMessage(container, error.message, "error");
-    }
-  };
-
-  /* =====================================================
-     TRANSFER RESULT VALIDATION
-  ===================================================== */
-
-  function validateTransferResult(record, qty, existingTransfers) {
-    if (!record || typeof record !== "object") {
-      throw new Error("Stock Core Transfer Record দেয়নি।");
-    }
-
-    if (!record.transferId) {
-      throw new Error("Transfer ID নেই।");
-    }
-
-    if (!Array.isArray(record.destinationBatches) ||
-        !record.destinationBatches.length) {
-      throw new Error("Destination Batch পাওয়া যায়নি।");
-    }
-
-    const transfers = Array.isArray(existingTransfers)
-      ? existingTransfers
-      : [];
-
-    if (transfers.some(
-      item => item && item.transferId === record.transferId
-    )) {
-      throw new Error("এই Transfer ID আগে থেকেই রয়েছে।");
-    }
-
-    const seenBatchIds = new Set();
-    const seenTransferBatchIds = new Set();
-
-    transfers.forEach(function (item) {
-      if (!item || !Array.isArray(item.destinationBatches)) return;
-
-      item.destinationBatches.forEach(function (batch) {
-        if (!batch) return;
-
-        if (batch.batchId) {
-          seenBatchIds.add(String(batch.batchId));
-        }
-
-        if (batch.transferBatchId) {
-          seenTransferBatchIds.add(String(batch.transferBatchId));
-        }
-      });
-    });
-
-    let total = 0;
-
-    record.destinationBatches.forEach(function (batch) {
-      if (!batch || typeof batch !== "object") {
-        throw new Error("একটি Transfer Batch সঠিক নয়।");
-      }
-
-      const q = Number(batch.qty);
-
-      if (!Number.isFinite(q) || q <= 0) {
-        throw new Error("Transfer Batch Qty সঠিক নয়।");
-      }
-
-      total += q;
-
-      const required = [
-        "batchId",
-        "originalBatchId",
-        "transferBatchId",
-        "transferId",
-        "sourceBatchId",
-        "fromStore",
-        "toStore"
-      ];
-
-      required.forEach(function (field) {
-        if (!String(batch[field] || "").trim()) {
-          throw new Error("Transfer Batch-এর " + field + " নেই।");
-        }
-      });
-
-      if (batch.batchId !== batch.transferBatchId) {
-        throw new Error("Batch ID ও Transfer Batch ID মেলে না।");
-      }
-
-      if (batch.transferId !== record.transferId) {
-        throw new Error("Batch ও Transfer Record-এর Transfer ID মেলে না।");
-      }
-
-      if (batch.lineageStatus !== "verified") {
-        throw new Error("Transfer Batch Lineage Verified নয়।");
-      }
-
-      if (seenBatchIds.has(String(batch.batchId))) {
-        throw new Error("Duplicate Batch ID পাওয়া গেছে।");
-      }
-
-      if (seenTransferBatchIds.has(String(batch.transferBatchId))) {
-        throw new Error("Duplicate Transfer Batch ID পাওয়া গেছে।");
-      }
-
-      seenBatchIds.add(String(batch.batchId));
-      seenTransferBatchIds.add(String(batch.transferBatchId));
-    });
-
-    if (Math.abs(total - qty) > EPSILON) {
-      throw new Error("Transfer Batch-এর মোট Qty সঠিক নয়।");
-    }
-
-    return true;
+    modal.style.display = "flex";
   }
 
-  /* =====================================================
-     TRANSFER PRODUCT OPTIONS
-  ===================================================== */
+  function CMCloseProductDetails() {
+    const modal = byId("cmProductDetailsModal");
 
-  function updateTransferProducts() {
-    if (!requireCore()) return;
-
-    if (!transferFrom || !transferProduct) return;
-
-    const from = transferFrom.value;
-    const products = getProducts();
-
-    transferProduct.innerHTML =
-      '<option value="">পণ্য নির্বাচন করুন</option>';
-
-    products.forEach(function (product) {
-      if (!hasNewStructure(product)) return;
-
-      const stock = getStock(product, from);
-      if (stock <= 0) return;
-
-      const option = document.createElement("option");
-
-      option.value = getProductId(product);
-      option.textContent =
-        getProductName(product) + " — স্টক: " + money(stock);
-
-      transferProduct.appendChild(option);
-    });
+    if (modal) modal.style.display = "none";
   }
 
-  transferFrom?.addEventListener("change", function () {
-    if (
-      transferTo &&
-      transferFrom.value === transferTo.value
-    ) {
-      transferTo.value =
-        transferFrom.value === "main" ? "reserved" : "main";
-    }
+  function CMOpenStore(store) {
+    if (!STORES.includes(store)) return;
 
-    pendingTransfer = null;
+    state.activeStore = store;
 
-    if (transferPreview) transferPreview.innerHTML = "";
+    const main = byId("mainStorePanel");
+    const reserved = byId("reservedStorePanel");
+    const transfer = byId("transferPanel");
 
-    updateTransferProducts();
-  });
+    if (main) main.style.display =
+      store === "main" ? "block" : "none";
 
-  transferTo?.addEventListener("change", function () {
-    if (
-      transferFrom &&
-      transferTo.value === transferFrom.value
-    ) {
-      transferTo.value =
-        transferFrom.value === "main" ? "reserved" : "main";
-    }
+    if (reserved) reserved.style.display =
+      store === "reserved" ? "block" : "none";
 
-    pendingTransfer = null;
+    if (transfer) transfer.style.display = "none";
 
-    if (transferPreview) transferPreview.innerHTML = "";
-  });
+    renderStore(store);
+  }
 
-  /* =====================================================
-     PREPARE TRANSFER VOUCHER
-  ===================================================== */
+  function CMOpenTransfer() {
+    const panel = byId("transferPanel");
 
-  window.CMPrepareTransfer = function () {
-    if (!requireCore()) return;
-
-    if (
-      !transferFrom ||
-      !transferTo ||
-      !transferProduct ||
-      !transferQty ||
-      !transferPreview
-    ) {
-      alert("Transfer Form-এর প্রয়োজনীয় অংশ পাওয়া যায়নি।");
+    if (!panel) {
+      alert("স্থানান্তর প্যানেল পাওয়া যায়নি।");
       return;
     }
 
-    try {
-      const from = transferFrom.value;
-      const to = transferTo.value;
-      const id = transferProduct.value;
-      const qty = Number(transferQty.value);
+    panel.style.display = "block";
 
-      if (
-        (from !== "main" && from !== "reserved") ||
-        (to !== "main" && to !== "reserved")
-      ) {
-        throw new Error("সঠিক Store নির্বাচন করুন।");
-      }
+    const from = byId("transferFrom");
+    const to = byId("transferTo");
 
-      if (from === to) {
-        throw new Error("একই Store-এ Transfer করা যাবে না।");
-      }
+    if (from && !from.value) from.value = "main";
+    if (to && !to.value) to.value = "reserved";
 
-      if (!id) {
-        throw new Error("পণ্য নির্বাচন করুন।");
-      }
+    CMUpdateTransferProducts();
+  }
 
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new Error("সঠিক পরিমাণ লিখুন।");
-      }
+  function CMUpdateTransferProducts() {
+    const from = byId("transferFrom");
+    const select = byId("transferProduct");
 
-      const products = getProducts();
+    if (!select) return;
 
-      const matches = products.filter(
-        product => getProductId(product) === String(id)
-      );
+    const store = from && from.value === "reserved"
+      ? "reserved"
+      : "main";
 
-      if (matches.length !== 1) {
-        throw new Error(
-          "Product ID অনুপস্থিত বা Duplicate। Transfer বন্ধ।"
-        );
-      }
+    let html = '<option value="">পণ্য নির্বাচন করুন</option>';
 
-      const product = matches[0];
+    getStoreProducts(store).forEach(function (product) {
+      html +=
+        '<option value="' + escapeHTML(getProductId(product)) + '">' +
+        escapeHTML(getProductName(product)) +
+        " — স্টক: " + getStock(product, store) +
+        "</option>";
+    });
 
-      if (!hasNewStructure(product)) {
-        throw new Error("পণ্যের Store Structure পাওয়া যায়নি।");
-      }
+    select.innerHTML = html;
+  }
 
-      const available = getStock(product, from);
+  function CMClosePanels() {
+    [
+      "mainStorePanel",
+      "reservedStorePanel",
+      "transferPanel"
+    ].forEach(function (id) {
+      const element = byId(id);
 
-      if (qty > available) {
-        throw new Error(
-          "পর্যাপ্ত স্টক নেই। বর্তমান স্টক: " + money(available)
-        );
-      }
+      if (element) element.style.display = "none";
+    });
+  }
 
-      // FIFO plan verifies only the batches actually selected.
-      const plan = CORE.planFIFO(product, from, qty);
+  function CMPrepareTransfer() {
+    if (state.transferBusy) return;
 
-      pendingTransfer = {
-        from: from,
-        to: to,
-        productId: id,
-        qty: qty,
-        productName: getProductName(product),
-        averageCost: getAverageCost(product, from),
-        plannedCost: plan.totalCost,
-        allocations: plan.allocations
-      };
+    const core = requireCore();
 
-      transferPreview.innerHTML = `
-        <section style="
-          margin:14px 0;
-          padding:14px;
-          border:1px solid #16804a;
-          border-radius:10px;
-        ">
-          <h3>ট্রান্সফার ভাউচার - যাচাই করুন</h3>
+    const fromInput = byId("transferFrom");
+    const toInput = byId("transferTo");
+    const productInput = byId("transferProduct");
+    const qtyInput = byId("transferQty");
+    const previewBox = byId("transferPreview");
 
-          <p>পণ্য: ${escapeHTML(pendingTransfer.productName)}</p>
-          <p>যেখান থেকে: ${escapeHTML(getStoreName(from))}</p>
-          <p>যেখানে: ${escapeHTML(getStoreName(to))}</p>
-          <p>পরিমাণ: ${money(qty)}</p>
-          <p>FIFO অনুযায়ী ক্রয়মূল্য: ${money(plan.totalCost)} টাকা</p>
-          <p>আনুমানিক গড় ক্রয়মূল্য: ${money(pendingTransfer.averageCost)} টাকা</p>
-
-          <h4>FIFO Batch Allocation</h4>
-          <ul>
-            ${plan.allocations.map(function (item) {
-              return `
-                <li>
-                  Batch: ${escapeHTML(item.batchId)}
-                  — Qty: ${money(item.qty)}
-                  — Cost: ${money(item.cost)}
-                </li>
-              `;
-            }).join("")}
-          </ul>
-
-          <p>নিশ্চিত করার আগে সব তথ্য যাচাই করুন।</p>
-
-          <button type="button"
-            onclick="CMConfirmTransfer()">
-            ট্রান্সফার নিশ্চিত করুন
-          </button>
-
-          <button type="button"
-            onclick="CMCancelTransferPreview()">
-            বাতিল
-          </button>
-        </section>
-      `;
-
-    } catch (error) {
-      pendingTransfer = null;
-
-      showMessage(
-        transferPreview,
-        error.message,
-        "error"
-      );
-    }
-  };
-
-  window.CMCancelTransferPreview = function () {
-    pendingTransfer = null;
-
-    if (transferPreview) {
-      transferPreview.innerHTML = "";
-    }
-  };
-
-  /* =====================================================
-     CONFIRM TRANSFER
-
-     1. Snapshot
-     2. Recheck product and stock
-     3. Rebuild FIFO plan
-     4. Compare with displayed allocation
-     5. Execute Core transfer
-     6. Validate transfer record
-     7. Save products + transfers
-     8. Verify saved data
-     9. Best-effort rollback on failure
-  ===================================================== */
-
-  window.CMConfirmTransfer = function () {
-    if (!requireTransactionCore()) return;
-
-    if (!pendingTransfer) {
-      alert("আগে Transfer Voucher তৈরি করুন।");
+    if (
+      !fromInput ||
+      !toInput ||
+      !productInput ||
+      !qtyInput ||
+      !previewBox
+    ) {
+      alert("স্থানান্তর ফর্মের প্রয়োজনীয় উপাদান পাওয়া যায়নি।");
       return;
     }
 
-    const confirmed = confirm(
-      "আপনি কি এই Stock Transfer নিশ্চিত করছেন?"
-    );
+    const from = fromInput.value;
+    const to = toInput.value;
+    const productId = productInput.value;
+    const qty = number(qtyInput.value);
 
-    if (!confirmed) return;
+    if (!STORES.includes(from) || !STORES.includes(to)) {
+      alert("সঠিক স্টোর নির্বাচন করুন।");
+      return;
+    }
 
-    let snapshot = null;
-    let transactionStarted = false;
+    if (from === to) {
+      alert("একই স্টোরে স্থানান্তর করা যাবে না।");
+      return;
+    }
+
+    if (!productId) {
+      alert("পণ্য নির্বাচন করুন।");
+      return;
+    }
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      alert("সঠিক পরিমাণ লিখুন।");
+      return;
+    }
+
+    const matches = getProducts().filter(function (product) {
+      return getProductId(product) === productId;
+    });
+
+    if (matches.length !== 1) {
+      alert(
+        "এই Product ID-এর পণ্য একবারের বেশি বা একবারও পাওয়া যায়নি। " +
+        "আগে পণ্যের পরিচয় ঠিক করুন।"
+      );
+      return;
+    }
+
+    const product = matches[0];
+
+    const integrity = core.validateStoreIntegrity(product);
+
+    if (!integrity || integrity.valid !== true) {
+      alert("পণ্যের স্টোর ডেটায় সমস্যা আছে। স্থানান্তর বন্ধ করা হয়েছে।");
+      return;
+    }
+
+    const beforeSource = getStock(product, from);
+    const beforeDestination = getStock(product, to);
+
+    if (qty > beforeSource) {
+      alert("উৎস স্টোরে পর্যাপ্ত স্টক নেই।");
+      return;
+    }
+
+    let plan;
 
     try {
-      snapshot = captureStorageState();
+      plan = core.planFIFO(product, from, qty);
+    } catch (error) {
+      alert("FIFO পরিকল্পনা তৈরি করা যায়নি: " + error.message);
+      return;
+    }
 
-      const pending = pendingTransfer;
-      const products = getProducts();
+    if (!plan) {
+      alert("FIFO পরিকল্পনা পাওয়া যায়নি।");
+      return;
+    }
 
-      const matches = products.filter(
-        product => getProductId(product) === String(pending.productId)
-      );
+    state.transferPreview = {
+      productId: productId,
+      from: from,
+      to: to,
+      qty: qty,
+      beforeSource: beforeSource,
+      beforeDestination: beforeDestination,
+      plan: plan
+    };
 
-      if (matches.length !== 1) {
-        throw new Error("Product ID Duplicate বা অনুপস্থিত।");
-      }
+    let html =
+      '<div class="cm-transfer-preview-card">' +
+      "<strong>স্থানান্তর যাচাই</strong><br>" +
+      "পণ্য: " + escapeHTML(getProductName(product)) + "<br>" +
+      "পরিমাণ: " + qty + "<br>" +
+      "উৎস: " + STORE_LABELS[from] + "<br>" +
+      "গন্তব্য: " + STORE_LABELS[to] + "<br>" +
+      "স্থানান্তরের আগে উৎস স্টক: " + beforeSource + "<br>" +
+      "স্থানান্তরের আগে গন্তব্য স্টক: " +
+      beforeDestination +
+      "<br><br><strong>FIFO ব্যাচ পরিকল্পনা</strong>";
 
-      const product = matches[0];
+    const allocations = plan.allocations || [];
 
-      if (!hasNewStructure(product)) {
-        throw new Error("পণ্যের Store Structure পাওয়া যায়নি।");
-      }
+    allocations.forEach(function (allocation) {
+      html +=
+        "<div>ব্যাচ: " +
+        escapeHTML(
+          allocation.batchId ||
+          allocation.originalBatchId ||
+          "পরিচয় নেই"
+        ) +
+        " — পরিমাণ: " +
+        number(allocation.qty) +
+        "</div>";
+    });
 
-      const from = pending.from;
-      const to = pending.to;
-      const qty = Number(pending.qty);
+    html +=
+      '<button type="button" onclick="CMConfirmTransfer()">' +
+      "স্থানান্তর নিশ্চিত করুন</button>" +
+      '<button type="button" onclick="CMCancelTransferPreview()">' +
+      "বাতিল করুন</button>" +
+      "</div>";
 
-      if (
-        (from !== "main" && from !== "reserved") ||
-        (to !== "main" && to !== "reserved") ||
-        from === to
-      ) {
-        throw new Error("Transfer Store নির্বাচন সঠিক নয়।");
-      }
+    previewBox.innerHTML = html;
+  }
 
-      if (!Number.isFinite(qty) || qty <= 0) {
-        throw new Error("Transfer Qty সঠিক নয়।");
-      }
+  function CMCancelTransferPreview() {
+    state.transferPreview = null;
 
-      const available = getStock(product, from);
+    const box = byId("transferPreview");
 
-      if (available < qty) {
-        throw new Error(
-          "স্টক পরিবর্তিত হয়েছে। নতুন করে Voucher তৈরি করুন।"
-        );
-      }
+    if (box) box.innerHTML = "";
+  }
 
-      const currentPlan = CORE.planFIFO(product, from, qty);
+  function CMConfirmTransfer() {
+    if (state.transferBusy) return;
 
-      // Confirm the FIFO plan has not changed since preview.
-      if (
-        Math.abs(currentPlan.totalCost - pending.plannedCost) > EPSILON ||
-        currentPlan.allocations.length !== pending.allocations.length
-      ) {
-        throw new Error(
-          "FIFO Allocation পরিবর্তিত হয়েছে। নতুন করে Voucher তৈরি করুন।"
-        );
-      }
+    const preview = state.transferPreview;
 
-      currentPlan.allocations.forEach(function (item, index) {
-        const old = pending.allocations[index];
+    if (!preview) {
+      alert("আগে স্থানান্তর পরিকল্পনা তৈরি করুন।");
+      return;
+    }
 
-        if (
-          !old ||
-          item.batchId !== old.batchId ||
-          Math.abs(item.qty - old.qty) > EPSILON ||
-          Math.abs(item.cost - old.cost) > EPSILON ||
-          item.originalBatchId !== old.originalBatchId
-        ) {
-          throw new Error(
-            "FIFO Batch Allocation পরিবর্তিত হয়েছে। নতুন Voucher তৈরি করুন।"
-          );
-        }
+    state.transferBusy = true;
+
+    try {
+      const core = requireCore();
+
+      const currentProducts = getProducts();
+
+      const matches = currentProducts.filter(function (product) {
+        return getProductId(product) === preview.productId;
       });
 
-      const oldTransfers = CORE.getTransfers();
-
-      if (!Array.isArray(oldTransfers)) {
-        throw new Error("পুরোনো Transfer Record সঠিক নয়।");
+      if (matches.length !== 1) {
+        throw new Error("পণ্যের পরিচয় অনন্য নয়।");
       }
 
-      const record = CORE.transferStock(
-        product,
-        from,
-        to,
-        qty
+      const sourceProduct = matches[0];
+
+      const sourceNow = getStock(sourceProduct, preview.from);
+      const destinationNow = getStock(sourceProduct, preview.to);
+
+      if (
+        sourceNow !== preview.beforeSource ||
+        destinationNow !== preview.beforeDestination
+      ) {
+        throw new Error(
+          "পরিকল্পনার পর স্টকের পরিমাণ বদলে গেছে। নতুন করে পরিকল্পনা করুন।"
+        );
+      }
+
+      const integrity = core.validateStoreIntegrity(sourceProduct);
+
+      if (!integrity || integrity.valid !== true) {
+        throw new Error("স্টোর ডেটা যাচাই করা যায়নি।");
+      }
+
+      const workingProducts = currentProducts.map(function (product) {
+        return getProductId(product) === preview.productId
+          ? JSON.parse(JSON.stringify(product))
+          : JSON.parse(JSON.stringify(product));
+      });
+
+      const workingProduct = workingProducts.find(function (product) {
+        return getProductId(product) === preview.productId;
+      });
+
+      /*
+       * Core transferStock mutates workingProduct and returns
+       * the Transfer Record directly.
+       */
+      const transferRecord = core.transferStock(
+        workingProduct,
+        preview.from,
+        preview.to,
+        preview.qty
       );
 
-      validateTransferResult(
-        record,
-        qty,
-        oldTransfers
-      );
+      if (
+        !transferRecord ||
+        !transferRecord.transferId ||
+        transferRecord.productId !== preview.productId ||
+        transferRecord.from !== preview.from ||
+        transferRecord.to !== preview.to ||
+        number(transferRecord.qty) !== preview.qty
+      ) {
+        throw new Error(
+          "Core থেকে সঠিক Transfer Record পাওয়া যায়নি।"
+        );
+      }
 
-      const updatedTransfers = oldTransfers.concat([record]);
+      const nextTransfers = core.getTransfers().slice();
 
-      transactionStarted = true;
+      if (nextTransfers.some(function (record) {
+        return record.transferId === transferRecord.transferId;
+      })) {
+        throw new Error("একই Transfer ID আগে থেকেই আছে।");
+      }
 
-      const saveResult = CORE.saveTransferTransaction(
-        products,
-        updatedTransfers
+      nextTransfers.push(transferRecord);
+
+      /*
+       * Stock and transfer ledger are passed together.
+       * Do not save products separately before this call.
+       */
+      const saveResult = core.saveTransferTransaction(
+        workingProducts,
+        nextTransfers
       );
 
       if (
@@ -1556,137 +1643,466 @@
         saveResult.success !== true ||
         saveResult.verified !== true
       ) {
-        throw new Error("Core Transaction Save Verification ব্যর্থ।");
+        throw new Error(
+          "স্টক ও Transfer Record সংরক্ষণ নিশ্চিত করা যায়নি।"
+        );
       }
 
-      const savedTransfers = CORE.getTransfers();
+      /*
+       * Read-after-write verification.
+       * Use the pre-transfer destination value, not the mutated
+       * working product's already-increased value.
+       */
+      const savedProducts = core.getProducts();
 
-      if (!Array.isArray(savedTransfers)) {
-        throw new Error("সংরক্ষিত Transfer History পড়া যাচ্ছে না।");
-      }
-
-      const savedRecord = savedTransfers.find(
-        item => item && item.transferId === record.transferId
-      );
-
-      if (!savedRecord) {
-        throw new Error("সংরক্ষিত Transfer ID যাচাই করা যায়নি।");
-      }
-
-      if (
-        savedRecord.destinationBatches.length !==
-        record.destinationBatches.length
-      ) {
-        throw new Error("সংরক্ষিত Transfer Batch সংখ্যা মেলে না।");
-      }
-
-      const savedProducts = CORE.getProducts();
-
-      if (!Array.isArray(savedProducts)) {
-        throw new Error("সংরক্ষিত Product Data যাচাই করা যায়নি।");
-      }
-
-      const savedMatches = savedProducts.filter(
-        item => getProductId(item) === String(pending.productId)
-      );
+      const savedMatches = savedProducts.filter(function (product) {
+        return getProductId(product) === preview.productId;
+      });
 
       if (savedMatches.length !== 1) {
-        throw new Error("সংরক্ষিত Product ID যাচাই করা যায়নি।");
+        throw new Error(
+          "সংরক্ষণের পরে পণ্যের পরিচয় যাচাই করা যায়নি।"
+        );
       }
 
       const savedProduct = savedMatches[0];
 
-      if (!hasNewStructure(savedProduct)) {
-        throw new Error("সংরক্ষিত Store Structure যাচাই করা যায়নি।");
+      const expectedSource =
+        preview.beforeSource - preview.qty;
+
+      const expectedDestination =
+        preview.beforeDestination + preview.qty;
+
+      const actualSource = getStock(savedProduct, preview.from);
+      const actualDestination = getStock(savedProduct, preview.to);
+
+      if (
+        actualSource !== expectedSource ||
+        actualDestination !== expectedDestination
+      ) {
+        throw new Error(
+          "সংরক্ষণের পরে স্টক মিলছে না। " +
+          "ডেটা পুনরায় পরীক্ষা করা জরুরি।"
+        );
       }
 
-      const expectedFrom = available - qty;
-      const expectedTo = getStock(product, to);
+      const savedTransfers = core.getTransfers();
 
-      const actualFrom = getStock(savedProduct, from);
-      const actualTo = getStock(savedProduct, to);
+      const recordExists = savedTransfers.some(function (record) {
+        return record.transferId === transferRecord.transferId;
+      });
 
-      if (Math.abs(actualFrom - expectedFrom) > EPSILON) {
-        throw new Error("উৎস Store-এর সংরক্ষিত Stock সঠিক নয়।");
+      if (!recordExists) {
+        throw new Error(
+          "স্টক সংরক্ষিত হলেও Transfer Record যাচাই করা যায়নি।"
+        );
       }
 
-      if (Math.abs(actualTo - expectedTo) > EPSILON) {
-        throw new Error("গন্তব্য Store-এর সংরক্ষিত Stock সঠিক নয়।");
-      }
+      state.transferPreview = null;
 
-      const integrity = CORE.validateStoreIntegrity(savedProduct);
+      const previewBox = byId("transferPreview");
 
-      if (!integrity.valid || integrity.lineageIssues.length) {
-        throw new Error("সংরক্ষিত Batch Integrity/Lineage যাচাই ব্যর্থ।");
-      }
+      if (previewBox) previewBox.innerHTML = "";
+
+      renderAll();
+      CMUpdateTransferProducts();
 
       alert(
-        "Transfer সফল হয়েছে।\n" +
-        "Transfer ID: " + record.transferId
+        "স্থানান্তর সফল হয়েছে।\n" +
+        "উৎস স্টক: " + actualSource + "\n" +
+        "গন্তব্য স্টক: " + actualDestination + "\n" +
+        "Transfer ID: " + transferRecord.transferId
       );
-
-      pendingTransfer = null;
-
-      if (transferPreview) transferPreview.innerHTML = "";
-      if (transferQty) transferQty.value = "";
-
-      updateTransferProducts();
-
-      if (mainPanel && !mainPanel.hidden) {
-        window.CMRenderStore("main");
-      }
-
-      if (reservedPanel && !reservedPanel.hidden) {
-        window.CMRenderStore("reserved");
-      }
-
     } catch (error) {
-      let message = error.message || "অজানা সমস্যা";
+      console.error("Storage transfer error:", error);
 
-      if (transactionStarted && snapshot) {
-        try {
-          restoreStorageState(snapshot);
-        } catch (rollbackError) {
-          message +=
-            "\n\nসতর্কতা: Rollback সম্পূর্ণ যাচাই হয়নি। " +
-            "ব্যাকআপ যাচাই না করে আর কোনো Stock পরিবর্তন করবেন না।";
-        }
+      alert(
+        "স্থানান্তর সম্পন্ন হয়েছে বলে নিশ্চিত করা যাচ্ছে না।\n\n" +
+        (error.message || "অজানা সমস্যা") +
+        "\n\nস্টোরের বর্তমান তথ্য পরীক্ষা না করে আবার স্থানান্তর করবেন না।"
+      );
+    } finally {
+      state.transferBusy = false;
+    }
+  }
+
+  function CMRenderStore(store) {
+    if (STORES.includes(store)) {
+      renderStore(store);
+      return;
+    }
+
+    renderAll();
+  }
+
+  function CMChangePage(store, page) {
+    if (!STORES.includes(store)) return;
+
+    state.page[store] = Math.max(1, number(page) || 1);
+    renderStore(store);
+  }
+
+  function CMPreviewMigration() {
+    try {
+      const report = requireCore().previewMigration();
+      const output = byId("migrationReport");
+
+      if (output) {
+        output.textContent = JSON.stringify(
+          report,
+          null,
+          2
+        );
       }
 
-      alert("Transfer সম্পন্ন হয়নি: " + message);
+      return report;
+    } catch (error) {
+      alert("Migration রিপোর্ট তৈরি করা যায়নি: " + error.message);
+      return null;
     }
-  };
+  }
 
-  /* =====================================================
-     SEARCH EVENTS
-  ===================================================== */
-
-  $("mainStoreSearch")?.addEventListener("input", function () {
-    currentPage.main = 1;
-    window.CMRenderStore("main");
-  });
-
-  $("reservedStoreSearch")?.addEventListener("input", function () {
-    currentPage.reserved = 1;
-    window.CMRenderStore("reserved");
-  });
-
-  /* =====================================================
-     INITIAL CHECK
-  ===================================================== */
-
-  if (!CORE) {
-    console.error(
-      "CMStockCore পাওয়া যায়নি। stock-core.js আগে লোড করতে হবে।"
-    );
-  } else if (String(CORE.version) !== "1.3.0") {
-    console.error(
-      "Storage Management 1.3.0-এর জন্য CMStockCore 1.3.0 প্রয়োজন।"
-    );
-  } else {
-    console.info(
-      "CASH MANAGER Storage Management 1.3.0 loaded."
+  function CMRunApprovedMigration() {
+    alert(
+      "এই Storage সংস্করণে Migration স্বয়ংক্রিয়ভাবে চালানো হয় না। " +
+      "আগে Core Migration Report ও Backup যাচাই করতে হবে।"
     );
   }
 
-})();
+  /*
+   * Custom cell editor:
+   * Only custom fields are edited here.
+   * Core stock/accounting fields cannot be overwritten.
+   */
+  document.addEventListener("click", function (event) {
+    const cell = event.target.closest("td[data-column]");
+
+    if (!cell) return;
+
+    const key = cell.dataset.column;
+
+    if (!key || key.indexOf("custom:") !== 0) return;
+
+    const row = cell.parentElement;
+    const table = cell.closest("table");
+
+    if (!row || !table) return;
+
+    const section = table.closest(".cm-table-section");
+    const heading = section &&
+      section.querySelector(".cm-table-heading");
+
+    const store = table.closest("#mainStoreProducts")
+      ? "main"
+      : table.closest("#reservedStoreProducts")
+        ? "reserved"
+        : state.activeStore;
+
+    const productCell = row.querySelector(
+      'td[data-column="productId"]'
+    );
+
+    if (!productCell) return;
+
+    const productId = productCell.textContent.trim();
+
+    openCustomValueEditor(productId, key);
+  });
+
+  /*
+   * Details button event delegation.
+   */
+  document.addEventListener("click", function (event) {
+    const button = event.target.closest(
+      '[data-cm-action="details"]'
+    );
+
+    if (!button) return;
+
+    CMShowProductDetails(button.dataset.productId);
+  });
+
+  /*
+   * Store selector changes should refresh product options.
+   */
+  document.addEventListener("change", function (event) {
+    if (
+      event.target &&
+      (
+        event.target.id === "transferFrom" ||
+        event.target.id === "transferTo"
+      )
+    ) {
+      CMCancelTransferPreview();
+      CMUpdateTransferProducts();
+    }
+  });
+
+  /*
+   * Add minimum styling required by this module.
+   * Existing project CSS can override these defaults.
+   */
+  function installStyles() {
+    if (byId("cmStorageV210Styles")) return;
+
+    const style = document.createElement("style");
+    style.id = "cmStorageV210Styles";
+
+    style.textContent = `
+      .cm-category-block {
+        width: 100%;
+        margin: 10px 0 22px;
+      }
+
+      .cm-category-heading {
+        font-weight: 700;
+        margin: 8px 0;
+      }
+
+      .cm-category-summary {
+        font-size: 13px;
+        margin: 6px 0 12px;
+        overflow-wrap: anywhere;
+      }
+
+      .cm-table-section {
+        width: 100%;
+        margin: 14px 0 22px;
+      }
+
+      .cm-table-heading {
+        font-weight: 700;
+        margin-bottom: 8px;
+      }
+
+      .cm-table-layout {
+        display: grid;
+        grid-template-columns: 12px minmax(0, 1fr);
+        grid-template-rows: minmax(180px, 280px) 12px;
+        gap: 5px;
+        width: 100%;
+      }
+
+      .cm-table-scroll {
+        min-width: 0;
+        min-height: 0;
+        overflow: auto;
+        overscroll-behavior: contain;
+        border: 1px solid #8885;
+        touch-action: pan-x pan-y;
+      }
+
+      .cm-storage-table {
+        border-collapse: collapse;
+        table-layout: fixed;
+        width: max-content;
+        min-width: 100%;
+        font-size: 12px;
+      }
+
+      .cm-storage-table th,
+      .cm-storage-table td {
+        border: 1px solid #8885;
+        padding: 7px;
+        text-align: left;
+        vertical-align: middle;
+        overflow-wrap: anywhere;
+      }
+
+      .cm-storage-table th {
+        position: relative;
+        white-space: nowrap;
+        background: #8882;
+        user-select: none;
+      }
+
+      .cm-resize-handle {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 9px;
+        height: 100%;
+        cursor: col-resize;
+        touch-action: none;
+      }
+
+      .cm-storage-photo {
+        width: 42px;
+        height: 42px;
+        object-fit: contain;
+      }
+
+      .cm-table-horizontal-track {
+        grid-column: 2;
+        height: 10px;
+        background: #8883;
+        border-radius: 8px;
+        position: relative;
+        touch-action: none;
+      }
+
+      .cm-table-horizontal-thumb {
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 10px;
+        min-width: 24px;
+        border-radius: 8px;
+        background: #888;
+        touch-action: none;
+      }
+
+      .cm-table-vertical-track {
+        grid-row: 1;
+        grid-column: 1;
+        width: 10px;
+        position: relative;
+        background: #8883;
+        border-radius: 8px;
+        touch-action: none;
+      }
+
+      .cm-table-vertical-thumb {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 10px;
+        min-height: 24px;
+        border-radius: 8px;
+        background: #888;
+        touch-action: none;
+      }
+
+      .cm-settings-button,
+      .cm-detail-button {
+        padding: 5px 9px;
+        cursor: pointer;
+      }
+
+      .cm-storage-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background: #0009;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+      }
+
+      .cm-storage-modal-content {
+        width: min(560px, 100%);
+        max-height: 85vh;
+        overflow: auto;
+        background: Canvas;
+        color: CanvasText;
+        padding: 16px;
+        border-radius: 10px;
+      }
+
+      .cm-storage-modal-content input:not([type="checkbox"]) {
+        max-width: 100%;
+        padding: 8px;
+        margin: 5px;
+      }
+
+      .cm-storage-modal-content button {
+        margin: 5px;
+        padding: 8px 12px;
+      }
+
+      .cm-modal-close {
+        float: right;
+      }
+
+      .cm-setting-row,
+      .cm-detail-line {
+        display: block;
+        padding: 7px 3px;
+        border-bottom: 1px solid #8884;
+      }
+
+      .cm-storage-error {
+        padding: 12px;
+        border: 1px solid #b44;
+        color: #b44;
+      }
+
+      .cm-transfer-preview-card {
+        margin: 10px 0;
+        padding: 12px;
+        border: 1px solid #8886;
+        border-radius: 8px;
+        line-height: 1.8;
+      }
+    `;
+
+    document.head.appendChild(style);
+  }
+
+  /*
+   * Public API
+   */
+  window.CMStorage = {
+    version: VERSION,
+    requiredCoreVersion: REQUIRED_CORE_VERSION,
+    render: renderAll,
+    renderStore: renderStore,
+    getStoreProducts: getStoreProducts,
+    getStoreTotals: getStoreTotals
+  };
+
+  window.CMOpenStore = CMOpenStore;
+  window.CMOpenTransfer = CMOpenTransfer;
+  window.CMClosePanels = CMClosePanels;
+  window.CMRenderStore = CMRenderStore;
+  window.CMChangePage = CMChangePage;
+
+  window.CMPrepareTransfer = CMPrepareTransfer;
+  window.CMConfirmTransfer = CMConfirmTransfer;
+  window.CMCancelTransferPreview = CMCancelTransferPreview;
+  window.CMUpdateTransferProducts = CMUpdateTransferProducts;
+
+  window.CMShowProductDetails = CMShowProductDetails;
+  window.CMCloseProductDetails = CMCloseProductDetails;
+
+  window.CMOpenTableSettings = CMOpenTableSettings;
+  window.CMCloseTableSettings = CMCloseTableSettings;
+  window.CMSaveTableSettings = CMSaveTableSettings;
+  window.CMAddCustomColumn = CMAddCustomColumn;
+
+  window.CMPreviewMigration = CMPreviewMigration;
+  window.CMRunApprovedMigration = CMRunApprovedMigration;
+
+  installStyles();
+
+  /*
+   * Initialize only after the document is ready.
+   */
+  function initialize() {
+    try {
+      requireCore();
+      renderAll();
+    } catch (error) {
+      console.error("CM Storage initialization:", error);
+
+      const main = byId("mainStoreProducts");
+      const reserved = byId("reservedStoreProducts");
+
+      const message =
+        '<div class="cm-storage-error">' +
+        escapeHTML(error.message) +
+        "</div>";
+
+      if (main) main.innerHTML = message;
+      if (reserved) reserved.innerHTML = message;
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initialize);
+  } else {
+    initialize();
+  }
+
+})(window, document);
