@@ -2019,6 +2019,64 @@ function CMClosePanels() {
         margin: 6px 0 12px;
         overflow-wrap: anywhere;
       }
+      .cm-store-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin: 8px 0 12px;
+  padding: 8px;
+  box-sizing: border-box;
+  background: #f1f5f9;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+}
+
+.cm-store-toolbar input,
+.cm-store-toolbar select {
+  flex: 1 1 120px;
+  min-width: 0;
+  height: 36px;
+  padding: 6px 9px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-sizing: border-box;
+  font-size: 13px;
+}
+
+.cm-store-toolbar button {
+  flex: 0 1 auto;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cm-store-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .cm-store-toolbar {
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .cm-store-toolbar input {
+    flex: 1 1 100%;
+  }
+
+  .cm-store-toolbar button {
+    flex: 1 1 auto;
+  }
+}
 
       .cm-table-section {
         width: 100%;
