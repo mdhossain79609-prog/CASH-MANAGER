@@ -99,17 +99,24 @@
   ];
 
   const state = {
-    activeStore: "main",
-    transferPreview: null,
-    transferBusy: false,
-    settingsStore: null,
-    settingsType: null,
-    page: {
-      main: 1,
-      reserved: 1
-    },
-    pageSize: 50
-  };
+  activeStore: "main",
+
+  selectedProductId: null,
+  selectedProductStore: null,
+
+  transferPreview: null,
+  transferBusy: false,
+
+  settingsStore: null,
+  settingsType: null,
+
+  page: {
+    main: 1,
+    reserved: 1
+  },
+
+  pageSize: 50
+};
 
   function getCore() {
     return window.CMStockCore || null;
@@ -700,135 +707,167 @@ function getStockForView(product, store) {
     return escapeHTML(value);
   }
 
-  function renderTable(products, store, type) {
-    const columns = getColumns(store, type);
-    const pref = getPreference(store, type);
-    const tableId = "cm-" + store + "-" + type;
 
-    let html = "";
+function renderTable(products, store, type) {
+  const columns = getColumns(store, type);
+  const pref = getPreference(store, type);
+  const tableId = "cm-" + store + "-" + type;
 
-    html += '<section class="cm-table-section">';
-    html += '<div class="cm-table-heading">';
-    html += type === "summary"
-      ? "সামারি টেবিল"
-      : "বিস্তারিত টেবিল";
+  let html = "";
+
+  html += '<section class="cm-table-section">';
+  html += '<div class="cm-table-heading">';
+  html += type === "summary"
+    ? "সামারি টেবিল"
+    : "বিস্তারিত টেবিল";
+
+  html +=
+    ' <button type="button" class="cm-settings-button" ' +
+    'onclick="CMOpenTableSettings(\'' +
+    store + "','" + type +
+    '\')">টেবিল সেটিংস</button>';
+
+  html += "</div>";
+  html += '<div class="cm-table-layout">';
+
+  html +=
+    '<div class="cm-table-vertical-track" ' +
+    'data-scroll-target="' + tableId + '">' +
+    '<div class="cm-table-vertical-thumb"></div>' +
+    "</div>";
+
+  html += '<div class="cm-table-scroll" id="' +
+    tableId + '">';
+
+  html += '<table class="cm-storage-table">';
+  html += "<thead><tr>";
+
+  // পণ্য নির্বাচনের কলাম
+  html +=
+    '<th class="cm-select-column" style="width:45px;min-width:45px">' +
+    'নির্বাচন' +
+    "</th>";
+
+  columns.forEach(function (column) {
+    const key = column[0];
+
+    const defaultWidths = {
+      serial: 48,
+      photo: 55,
+      name: 125,
+      company: 90,
+      category: 85,
+      subcategory: 90,
+      brand: 75,
+      pack: 70,
+      unit: 55,
+      productId: 105,
+      shopSerial: 75,
+      companyCode: 85,
+      barcode: 100,
+      qrCode: 90,
+      status: 75,
+      productStatus: 80,
+      stock: 70,
+      mainStock: 75,
+      reservedStock: 75,
+      purchasePrice: 80,
+      averageCost: 85,
+      latestCost: 85,
+      salePrice: 80,
+      wholesalePrice: 85,
+      retailPrice: 80,
+      stockValue: 100,
+      salesValue: 100,
+      profit: 80,
+      margin: 70,
+      supplier: 90,
+      purchaseDate: 85,
+      purchaseId: 100,
+      minimumStock: 75,
+      expiryDate: 85,
+      location: 80,
+      notification: 90,
+      description: 120,
+      comment: 100,
+      actions: 75
+    };
+
+    const savedWidth = Number(
+      pref.widths && pref.widths[key]
+    );
+
+    const width = savedWidth > 0
+      ? Math.min(300, Math.max(45, savedWidth))
+      : (defaultWidths[key] || 85);
+
     html +=
-      ' <button type="button" class="cm-settings-button" ' +
-      'onclick="CMOpenTableSettings(\'' +
-      store + "','" + type +
-      '\')">টেবিল সেটিংস</button>';
-    html += "</div>";
+      '<th draggable="true" ' +
+      'data-column="' + escapeHTML(key) + '" ' +
+      'style="width:' + width + 'px;min-width:' +
+      width + 'px">' +
+      '<span>' + escapeHTML(column[1]) + "</span>" +
+      '<span class="cm-resize-handle" ' +
+      'data-resize-column="' + escapeHTML(key) + '"></span>' +
+      "</th>";
+  });
 
-    html += '<div class="cm-table-layout">';
+  html += "</tr></thead><tbody>";
+
+  products.forEach(function (product, index) {
+    const productId = getProductId(product);
+
+    const isSelected =
+      state.selectedProductId === productId &&
+      state.selectedProductStore === store;
 
     html +=
-      '<div class="cm-table-vertical-track" ' +
-      'data-scroll-target="' + tableId + '">' +
-      '<div class="cm-table-vertical-thumb"></div>' +
-      "</div>";
+      '<tr data-product-id="' +
+      escapeHTML(productId) +
+      '">';
 
-    html += '<div class="cm-table-scroll" id="' +
-      tableId + '">';
-
-    html += '<table class="cm-storage-table">';
-
-    html += "<thead><tr>";
+    // পণ্য নির্বাচন Checkbox
+    html +=
+      '<td class="cm-select-column">' +
+      '<input type="checkbox" ' +
+      'class="cm-product-select" ' +
+      'data-product-id="' + escapeHTML(productId) + '" ' +
+      'data-product-store="' + escapeHTML(store) + '" ' +
+      (isSelected ? "checked " : "") +
+      (!productId ? "disabled " : "") +
+      'onchange="CMSelectStorageProduct(this)">' +
+      "</td>";
 
     columns.forEach(function (column) {
-      const key = column[0];
-      const defaultWidths = {
-  serial: 48,
-  photo: 55,
-  name: 125,
-  company: 90,
-  category: 85,
-  subcategory: 90,
-  brand: 75,
-  pack: 70,
-  unit: 55,
-  productId: 105,
-  shopSerial: 75,
-  companyCode: 85,
-  barcode: 100,
-  qrCode: 90,
-  status: 75,
-  productStatus: 80,
-  stock: 70,
-  mainStock: 75,
-  reservedStock: 75,
-  purchasePrice: 80,
-  averageCost: 85,
-  latestCost: 85,
-  salePrice: 80,
-  wholesalePrice: 85,
-  retailPrice: 80,
-  stockValue: 100,
-  salesValue: 100,
-  profit: 80,
-  margin: 70,
-  supplier: 90,
-  purchaseDate: 85,
-  purchaseId: 100,
-  minimumStock: 75,
-  expiryDate: 85,
-  location: 80,
-  notification: 90,
-  description: 120,
-  comment: 100,
-  actions: 75
-};
-
-const width = pref.widths &&
-  Number(pref.widths[key]) > 0
-  ? Math.min(300, Math.max(45, Number(pref.widths[key])))
-  : (defaultWidths[key] || 85);
-
       html +=
-        '<th draggable="true" ' +
-        'data-column="' + escapeHTML(key) + '" ' +
-        'style="width:' + width + 'px;min-width:' +
-        width + 'px">' +
-        '<span>' + escapeHTML(column[1]) + "</span>" +
-        '<span class="cm-resize-handle" ' +
-        'data-resize-column="' + escapeHTML(key) + '"></span>' +
-        "</th>";
+        '<td data-column="' +
+        escapeHTML(column[0]) +
+        '">' +
+        renderCell(product, column[0], store, index) +
+        "</td>";
     });
 
-    html += "</tr></thead><tbody>";
+    html += "</tr>";
+  });
 
-    products.forEach(function (product, index) {
-      html += "<tr>";
-
-      columns.forEach(function (column) {
-        html +=
-          '<td data-column="' +
-          escapeHTML(column[0]) +
-          '">' +
-          renderCell(product, column[0], store, index) +
-          "</td>";
-      });
-
-      html += "</tr>";
-    });
-
-    if (!products.length) {
-      html +=
-        '<tr><td colspan="' + columns.length +
-        '">এই স্টোরে প্রদর্শনের মতো পণ্য নেই।</td></tr>';
-    }
-
-    html += "</tbody></table></div>";
-
+  if (!products.length) {
     html +=
-      '<div class="cm-table-horizontal-track" ' +
-      'data-scroll-target="' + tableId + '">' +
-      '<div class="cm-table-horizontal-thumb"></div>' +
-      "</div>";
-
-    html += "</div></section>";
-
-    return html;
+      '<tr><td colspan="' + (columns.length + 1) +
+      '">এই স্টোরে প্রদর্শনের মতো পণ্য নেই।</td></tr>';
   }
+
+  html += "</tbody></table></div>";
+
+  html +=
+    '<div class="cm-table-horizontal-track" ' +
+    'data-scroll-target="' + tableId + '">' +
+    '<div class="cm-table-horizontal-thumb"></div>' +
+    "</div>";
+
+  html += "</div></section>";
+
+  return html;
+}
 
   function renderStore(store) {
   const outputId = store === "main"
