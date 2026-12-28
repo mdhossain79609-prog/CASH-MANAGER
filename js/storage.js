@@ -589,77 +589,168 @@ function getStockForView(product, store) {
     );
   }
 
-  function getFieldValue(product, key, store, index) {
-    const stock = getStock(product, store);
-    const average = getAverageCost(product, store);
-    const purchase = getPurchasePrice(product, store);
-    const sale = getSalePrice(product);
-    const stockValue = getStockValue(product, store);
+  
+function getFieldValue(product, key, store, index) {
 
-    const values = {
-      serial: index + 1,
-      photo: getPhoto(product),
-      name: getProductName(product),
-      category: product.category || "",
-      subcategory: product.subcategory || "",
-      company: product.company || product.manufacturer || "",
-      brand: product.brand || "",
-      pack: product.pack || product.weight || product.size || "",
-      unit: product.unit || "",
-      productId: getProductId(product),
-      shopSerial: product.shopSerial || "",
-      companyCode: product.companyCode || "",
-      barcode: product.barcode || "",
-      qrCode: product.qrCode || "",
-      status: getProductStatus(product),
-      productStatus: product.productStatus || product.status || "",
-      totalPurchase: product.totalPurchase || product.totalPurchased || "",
-      totalSold: product.totalSold || product.soldQty || "",
-      stock: stock,
-      mainStock: getStock(product, "main"),
-      reservedStock: getStock(product, "reserved"),
-      purchasePrice: purchase,
-      averageCost: average,
-      latestCost: getLatestCost(product, store),
-      salePrice: sale,
-      wholesalePrice: number(product.wholesalePrice),
-      retailPrice: number(product.retailPrice),
-      stockValue: stockValue,
-      salesValue: stock * sale,
-      profit: stock * (sale - average),
-      margin: sale > 0
-        ? ((sale - average) / sale) * 100
-        : 0,
-      supplier: product.supplier || product.supplierName || "",
-      purchaseDate: product.purchaseDate || "",
-      purchaseId: product.purchaseId || "",
-      minimumStock: number(
+  // Custom field
+  if (key && key.indexOf("custom:") === 0) {
+    const customKey = key.slice(7);
+
+    return product.customFields &&
+      product.customFields[customKey] != null
+        ? product.customFields[customKey]
+        : "";
+  }
+
+  // Simple fields: no unnecessary stock calculations
+  switch (key) {
+
+    case "serial":
+      return index + 1;
+
+    case "photo":
+      return getPhoto(product);
+
+    case "name":
+      return getProductName(product);
+
+    case "category":
+      return product.category || "";
+
+    case "subcategory":
+      return product.subcategory || "";
+
+    case "company":
+      return product.company || product.manufacturer || "";
+
+    case "brand":
+      return product.brand || "";
+
+    case "pack":
+      return product.pack || product.weight || product.size || "";
+
+    case "unit":
+      return product.unit || "";
+
+    case "productId":
+      return getProductId(product);
+
+    case "shopSerial":
+      return product.shopSerial || "";
+
+    case "companyCode":
+      return product.companyCode || "";
+
+    case "barcode":
+      return product.barcode || "";
+
+    case "qrCode":
+      return product.qrCode || "";
+
+    case "status":
+      return getProductStatus(product);
+
+    case "productStatus":
+      return product.productStatus || product.status || "";
+
+    case "totalPurchase":
+      return product.totalPurchase || product.totalPurchased || "";
+
+    case "totalSold":
+      return product.totalSold || product.soldQty || "";
+
+    case "mainStock":
+      return getStock(product, "main");
+
+    case "reservedStock":
+      return getStock(product, "reserved");
+
+    case "salePrice":
+      return getSalePrice(product);
+
+    case "wholesalePrice":
+      return number(product.wholesalePrice);
+
+    case "retailPrice":
+      return number(product.retailPrice);
+
+    case "supplier":
+      return product.supplier || product.supplierName || "";
+
+    case "purchaseDate":
+      return product.purchaseDate || "";
+
+    case "purchaseId":
+      return product.purchaseId || "";
+
+    case "minimumStock":
+      return number(
         product.minimumStock ||
         product.minStock ||
         product.alertStock
-      ),
-      expiryDate: product.expiryDate || "",
-      location: product.location || "",
-      notification: product.notification || "",
-      description: product.description || "",
-      comment: product.comment || product.notes || "",
-      actions: ""
-    };
+      );
 
-    if (
-      key &&
-      key.indexOf("custom:") === 0
-    ) {
-      const customKey = key.slice(7);
+    case "expiryDate":
+      return product.expiryDate || "";
 
-      return product.customFields &&
-        product.customFields[customKey] != null
-        ? product.customFields[customKey]
-        : "";
+    case "location":
+      return product.location || "";
+
+    case "notification":
+      return product.notification || "";
+
+    case "description":
+      return product.description || "";
+
+    case "comment":
+      return product.comment || product.notes || "";
+
+    case "actions":
+      return "";
+
+    // Store-specific calculations
+    case "stock":
+      return getStock(product, store);
+
+    case "purchasePrice":
+      return getPurchasePrice(product, store);
+
+    case "averageCost":
+      return getAverageCost(product, store);
+
+    case "latestCost":
+      return getLatestCost(product, store);
+
+    case "stockValue":
+      return getStockValue(product, store);
+
+    case "salesValue": {
+      const stock = getStock(product, store);
+      const sale = getSalePrice(product);
+      return stock * sale;
     }
 
-    return values[key] == null ? "" : values[key];
+    case "profit": {
+      const stock = getStock(product, store);
+      const average = getAverageCost(product, store);
+      const sale = getSalePrice(product);
+      return stock * (sale - average);
+    }
+
+    case "margin": {
+      const sale = getSalePrice(product);
+
+      if (sale <= 0) return 0;
+
+      const average = getAverageCost(product, store);
+
+      return ((sale - average) / sale) * 100;
+    }
+
+    default:
+      return "";
   }
+}
 
   function renderCell(product, key, store, index) {
     const value = getFieldValue(product, key, store, index);
@@ -889,17 +980,7 @@ function renderStore(store) {
   if (!output) return;
 
   try {
-    // Search listener: bind only once
-    if (
-      searchInput &&
-      searchInput.dataset.cmSearchBound !== "true"
-    ) {
-      searchInput.dataset.cmSearchBound = "true";
-
-      searchInput.addEventListener("input", function () {
-        renderStore(store);
-      });
-    }
+    
 
     let products = getStoreProducts(store);
 
