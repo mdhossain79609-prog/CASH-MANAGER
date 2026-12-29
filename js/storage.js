@@ -1854,7 +1854,7 @@ function CMUpdateTransferProducts() {
   }
 }
 
- function CMOpenStore(store) {
+function CMOpenStore(store) {
   if (!STORES.includes(store)) {
     alert("স্টোর নির্বাচন সঠিক নয়।");
     return;
@@ -1864,22 +1864,27 @@ function CMUpdateTransferProducts() {
   const reservedPanel = document.getElementById("reservedStorePanel");
   const transferPanel = document.getElementById("transferPanel");
 
-  if (!mainPanel || !reservedPanel || !transferPanel) {
+  if (!mainPanel || !reservedPanel) {
     console.error("স্টোর প্যানেল পাওয়া যায়নি।");
     return;
   }
 
   mainPanel.hidden = store !== "main";
   reservedPanel.hidden = store !== "reserved";
-  transferPanel.hidden = true;
 
-  if (store === "main") {
-    CMRenderStore("main");
-  } else {
-    CMRenderStore("reserved");
+  // পুরোনো Transfer Panel থাকলে লুকিয়ে রাখবে
+  if (transferPanel) {
+    transferPanel.hidden = true;
   }
-}
 
+  state.activeStore = store;
+
+  state.selectedProductId = null;
+  state.selectedProductStore = null;
+  state.transferPreview = null;
+
+  CMRenderStore(store);
+}
 
 function CMOpenTransfer() {
   const mainPanel = document.getElementById("mainStorePanel");
