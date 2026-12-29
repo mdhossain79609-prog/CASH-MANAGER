@@ -539,18 +539,90 @@
      PRODUCT LISTS AND TOTALS
      ======================================================= */
 
+  
   function getStoreProducts(store) {
     if (!STORES.includes(store)) return [];
 
+    const core = requireCore();
+    const products = getProducts();
+
+    let initialized = false;
+
+    /*
+      নিবন্ধিত পণ্যের Core Store Structure পরীক্ষা।
+      শুধু নিবন্ধনের সময় নির্ধারিত স্টোরের পণ্য
+      অসম্পূর্ণ হলে Core দিয়ে কাঠামো তৈরি হবে।
+    */
+
+    products.forEach(function (product) {
+      const assignedStore = String(
+        product.storeLocation || ""
+      );
+
+      if (!STORES.includes(assignedStore)) {
+        return;
+      }
+
+      const stocks = product.storeStocks;
+
+      const hasMain =
+        stocks &&
+        stocks.main &&
+        Array.isArray(stocks.main.batches);
+
+      const hasReserved =
+        stocks &&
+        stocks.reserved &&
+        Array.isArray(stocks.reserved.batches);
+
+      if (!hasMain || !hasReserved) {
+        core.ensureProduct(product);
+        initialized = true;
+      }
+    });
+
+    /*
+      Core দিয়ে তৈরি Store Structure সংরক্ষণ।
+      স্টক বা ব্যাচের পরিমাণ এখানে পরিবর্তন করা হচ্ছে না।
+    */
+
+    if (initialized) {
+      const saved = core.saveProducts(products);
+
+      if (saved === false) {
+        throw new Error(
+          "নতুন পণ্যের স্টোর কাঠামো সংরক্ষণ করা যায়নি।"
+        );
+      }
+    }
+
     const result = [];
 
-    getProducts().forEach(function (product) {
+    products.forEach(function (product) {
       try {
-        const stockResult = getStockForView(product, store);
+        const stockResult = getStockForView(
+          product,
+          store
+        );
 
-        if (!stockResult.valid) return;
+        if (!stockResult.valid) {
+          return;
+        }
 
-        if (stockResult.value > 0) {
+        const assignedStore = String(
+          product.storeLocation || ""
+        );
+
+        /*
+          স্টক থাকলে পণ্য দেখাবে।
+          অথবা পণ্যটি এই স্টোরে নিবন্ধিত হলেও দেখাবে,
+          স্টক শূন্য হলেও।
+        */
+
+        if (
+          stockResult.value > 0 ||
+          assignedStore === store
+        ) {
           result.push(product);
         }
 
@@ -565,6 +637,7 @@
 
     return result;
   }
+
 
   function getStoreTotals(products, store) {
     let quantity = 0;
