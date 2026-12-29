@@ -1789,70 +1789,6 @@ function CMSelectStorageProduct(input) {
 }
 
 
-function CMUpdateTransferProducts() {
-  const fromInput = byId("transferFrom");
-  const productInput = byId("transferProduct");
-
-  if (!fromInput || !productInput) return;
-
-  const from = fromInput.value;
-
-  if (!STORES.includes(from)) {
-    productInput.innerHTML =
-      '<option value="">আগে উৎস স্টোর নির্বাচন করুন</option>';
-    return;
-  }
-
-  const previousValue = productInput.value;
-  const products = getStoreProducts(from);
-  const allProducts = getProducts();
-
-  const idCounts = new Map();
-
-  allProducts.forEach(function (product) {
-    const id = getProductId(product);
-
-    if (id) {
-      idCounts.set(id, (idCounts.get(id) || 0) + 1);
-    }
-  });
-
-  let html = '<option value="">পণ্য নির্বাচন করুন</option>';
-
-  products.forEach(function (product) {
-    const id = getProductId(product);
-
-    // অনন্য Product ID ছাড়া ট্রান্সফার তালিকায় দেখানো হবে না।
-    if (!id || idCounts.get(id) !== 1) return;
-
-    try {
-      const stock = getStock(product, from);
-
-      if (stock <= 0) return;
-
-      html +=
-        '<option value="' + escapeHTML(id) + '">' +
-        escapeHTML(getProductName(product)) +
-        ' — স্টক: ' + stock +
-        '</option>';
-
-    } catch (error) {
-      console.warn("ট্রান্সফার পণ্য পড়া যায়নি:", id, error);
-    }
-  });
-
-  productInput.innerHTML = html;
-
-  const stillExists = Array.from(productInput.options).some(
-    function (option) {
-      return option.value === previousValue;
-    }
-  );
-
-  if (stillExists) {
-    productInput.value = previousValue;
-  }
-}
 
 function CMOpenStore(store) {
   if (!STORES.includes(store)) {
@@ -2437,7 +2373,7 @@ if (inlinePreviewBox) {
   inlinePreviewBox.innerHTML = "";
 }
       renderAll();
-      CMUpdateTransferProducts();
+      
 
       alert(
         "স্থানান্তর সফল হয়েছে।\n" +
@@ -2868,7 +2804,7 @@ if (inlinePreviewBox) {
   window.CMPrepareInlineTransfer = CMPrepareInlineTransfer;
   window.CMConfirmTransfer = CMConfirmTransfer;
   window.CMCancelTransferPreview = CMCancelTransferPreview;
-  window.CMUpdateTransferProducts = CMUpdateTransferProducts;
+  
   window.CMSelectStorageProduct = CMSelectStorageProduct;
   window.CMShowProductDetails = CMShowProductDetails;
   window.CMCloseProductDetails = CMCloseProductDetails;
