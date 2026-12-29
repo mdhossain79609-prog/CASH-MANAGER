@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <title>CASH MANAGER - বিক্রয়</title>
 
   <link rel="stylesheet" href="../css/style.css">
@@ -97,32 +98,41 @@
       margin-top: 12px;
     }
 
+    .main-store-notice {
+      background: #eef5ff;
+      border: 1px solid #cbdcf5;
+      border-radius: 9px;
+      padding: 11px 13px;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .camera-selector {
+      margin: 12px 0;
+      padding: 12px;
+      background: #eef5ff;
+      border-radius: 9px;
+    }
+
+    .camera-selector label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    .camera-selector select {
+      width: 100%;
+      padding: 11px;
+      border: 1px solid #ccd6e5;
+      border-radius: 7px;
+    }
+
     @media (max-width: 420px) {
       .percentage-grid {
         grid-template-columns: 1fr;
       }
     }
-    
-.camera-selector {
-  margin: 12px 0;
-  padding: 12px;
-  background: #eef5ff;
-  border-radius: 9px;
-}
-
-.camera-selector label {
-  display: block;
-  font-weight: bold;
-  margin-bottom: 8px;
-}
-
-.camera-selector select {
-  width: 100%;
-  padding: 11px;
-  border: 1px solid #ccd6e5;
-  border-radius: 7px;
-}
- </style>
+  </style>
 </head>
 
 <body>
@@ -142,6 +152,7 @@
 
     <!-- SALES MENU -->
     <div class="sales-menu">
+
       <button type="button" id="storageSaleTab">
         স্টোর থেকে বিক্রয়
       </button>
@@ -149,23 +160,42 @@
       <button type="button" id="deliveryTab">
         ডেলিভারি
       </button>
+
     </div>
 
     <!-- STORAGE SALE -->
     <section id="storageSaleSection">
 
+      <div class="main-store-notice">
+        <strong>বিক্রয়ের স্টোর: প্রধান স্টোর</strong>
+        <p>
+          সব বিক্রয় প্রধান স্টোরের স্টক থেকে হবে।
+          সংরক্ষিত স্টোরের স্টক সরাসরি বিক্রয় হবে না।
+        </p>
+      </div>
+
       <!-- CAMERA SCANNER -->
       <div class="scanner-panel">
+
         <h3>ক্যামেরা দিয়ে পণ্য শনাক্তকরণ</h3>
 
-<div class="camera-selector">
-  <label for="salesCameraMode">ক্যামেরা নির্বাচন করুন</label>
+        <p>
+          AI ক্যামেরা স্ক্যানার ব্যবহার করলে শনাক্ত পণ্য
+          নিশ্চিত করে কার্টে যোগ করতে পারবেন।
+        </p>
 
-  <select id="salesCameraMode">
-    <option value="environment">পেছনের ক্যামেরা</option>
-    <option value="user">সামনের ক্যামেরা</option>
-  </select>
-</div>
+        <div class="camera-selector">
+
+          <label for="salesCameraMode">
+            ক্যামেরা নির্বাচন করুন
+          </label>
+
+          <select id="salesCameraMode">
+            <option value="environment">পেছনের ক্যামেরা</option>
+            <option value="user">সামনের ক্যামেরা</option>
+          </select>
+
+        </div>
 
         <video
           id="salesCameraVideo"
@@ -176,6 +206,7 @@
         ></video>
 
         <div class="scanner-actions">
+
           <button type="button" id="startSalesCameraBtn">
             ক্যামেরা চালু
           </button>
@@ -183,14 +214,19 @@
           <button type="button" id="stopSalesCameraBtn">
             ক্যামেরা বন্ধ
           </button>
+
         </div>
 
         <div id="salesCameraStatus" class="scanner-status">
-          ক্যামেরা চালু করার জন্য প্রস্তুত।
+          AI ক্যামেরা স্ক্যানার চালু করার জন্য প্রস্তুত।
         </div>
 
         <!-- DETECTED PRODUCT -->
-        <div id="salesRecognitionPanel" class="scanner-detected" hidden>
+        <div
+          id="salesRecognitionPanel"
+          class="scanner-detected"
+          hidden
+        >
 
           <h4>শনাক্ত হওয়া পণ্য</h4>
 
@@ -198,7 +234,11 @@
             id="salesDetectedImage"
             src=""
             alt="শনাক্ত পণ্যের ছবি"
-            style="width:100%;max-height:150px;object-fit:contain;"
+            style="
+              width:100%;
+              max-height:150px;
+              object-fit:contain;
+            "
           >
 
           <p>
@@ -212,31 +252,42 @@
           </p>
 
           <p>
-            স্টক:
+            প্রধান স্টোরের স্টক:
             <strong id="salesDetectedStock">—</strong>
           </p>
 
           <div class="scanner-actions">
-            <button type="button" id="confirmDetectedProductBtn">
+
+            <button
+              type="button"
+              id="confirmDetectedProductBtn"
+            >
               নিশ্চিত করে যোগ করুন
             </button>
 
-            <button type="button" id="rejectDetectedProductBtn">
+            <button
+              type="button"
+              id="rejectDetectedProductBtn"
+            >
               বাতিল করুন
             </button>
+
           </div>
 
         </div>
+
       </div>
 
       <!-- MANUAL PRODUCT SELECTION -->
       <section class="panel">
 
         <div class="section-heading">
-          <h3>পণ্য নির্বাচন</h3>
+          <h3>ম্যানুয়াল পণ্য নির্বাচন</h3>
         </div>
 
-        <label for="productSelect">স্টোরের পণ্য</label>
+        <label for="productSelect">
+          প্রধান স্টোরের পণ্য
+        </label>
 
         <select id="productSelect">
           <option value="">পণ্য নির্বাচন করুন</option>
@@ -249,7 +300,9 @@
         <div class="form-grid">
 
           <div>
+
             <label for="saleQty">পরিমাণ</label>
+
             <input
               type="number"
               id="saleQty"
@@ -257,10 +310,13 @@
               step="any"
               value="1"
             >
+
           </div>
 
           <div>
+
             <label for="salePrice">বিক্রয় মূল্য</label>
+
             <input
               type="number"
               id="salePrice"
@@ -268,11 +324,16 @@
               step="any"
               placeholder="বিক্রয় মূল্য"
             >
+
           </div>
 
         </div>
 
-        <button type="button" id="addToCartBtn" class="primary-btn">
+        <button
+          type="button"
+          id="addToCartBtn"
+          class="primary-btn"
+        >
           কার্টে যোগ করুন
         </button>
 
@@ -286,20 +347,28 @@
         </div>
 
         <div id="cartList">
-          <p class="empty">এখনো কোনো পণ্য যোগ করা হয়নি।</p>
+          <p class="empty">
+            এখনো কোনো পণ্য যোগ করা হয়নি।
+          </p>
         </div>
 
         <!-- BILL CALCULATION -->
         <div class="total-box">
 
           <div class="calculation-row">
+
             <span>মোট পণ্যমূল্য</span>
-            <strong id="subTotalPreview">৳ ০.০০</strong>
+
+            <strong id="subTotalPreview">
+              ৳ ০.০০
+            </strong>
+
           </div>
 
           <div class="percentage-grid">
 
             <div class="percentage-card">
+
               <label for="discountPercent">
                 ডিসকাউন্ট (%)
               </label>
@@ -316,9 +385,11 @@
               <small id="discountAmountPreview">
                 ছাড়: ৳ ০.০০
               </small>
+
             </div>
 
             <div class="percentage-card">
+
               <label for="vatPercent">
                 VAT (%)
               </label>
@@ -334,21 +405,36 @@
               <small id="vatAmountPreview">
                 VAT: ৳ ০.০০
               </small>
+
             </div>
 
           </div>
 
           <div class="calculation-row calculation-total">
+
             <span>সর্বমোট বিল</span>
-            <strong id="grandTotal">৳ ০.০০</strong>
+
+            <strong id="grandTotal">
+              ৳ ০.০০
+            </strong>
+
           </div>
 
           <div class="internal-profit">
+
             <strong>আনুমানিক লাভ</strong>
-            <span id="profitPreview">পরবর্তী ধাপে হিসাব যুক্ত হবে</span>
+
+            <span id="profitPreview">
+              পরবর্তী ধাপে হিসাব যুক্ত হবে
+            </span>
+
             <p>
-              <small>এটি শুধু দোকানদারের জন্য। কাস্টমার রসিদে দেখানো হবে না।</small>
+              <small>
+                এটি শুধু দোকানদারের জন্য।
+                কাস্টমার রসিদে দেখানো হবে না।
+              </small>
             </p>
+
           </div>
 
         </div>
@@ -362,14 +448,20 @@
           <h3>ক্রেতার তথ্য</h3>
         </div>
 
-        <label for="customerName">ক্রেতার নাম</label>
+        <label for="customerName">
+          ক্রেতার নাম
+        </label>
+
         <input
           type="text"
           id="customerName"
           placeholder="ক্রেতার নাম"
         >
 
-        <label for="customerPhone">মোবাইল নম্বর</label>
+        <label for="customerPhone">
+          মোবাইল নম্বর
+        </label>
+
         <input
           type="tel"
           id="customerPhone"
@@ -385,15 +477,21 @@
           <h3>পেমেন্ট ব্যবস্থা</h3>
         </div>
 
-        <label for="paymentType">পেমেন্টের ধরন</label>
+        <label for="paymentType">
+          পেমেন্টের ধরন
+        </label>
 
         <select id="paymentType">
+
           <option value="cash">সম্পূর্ণ নগদ</option>
           <option value="due">সম্পূর্ণ বাকি</option>
           <option value="partial">আংশিক পেমেন্ট</option>
+
         </select>
 
-        <label for="paidAmount">জমা টাকা</label>
+        <label for="paidAmount">
+          জমা টাকা
+        </label>
 
         <input
           type="number"
@@ -406,28 +504,37 @@
         <div class="payment-summary">
 
           <div class="calculation-row">
+
             <span>জমা</span>
             <strong id="paidPreview">৳ ০.০০</strong>
+
           </div>
 
           <div class="calculation-row">
+
             <span>বাকি</span>
             <strong id="duePreview">৳ ০.০০</strong>
+
           </div>
 
           <div class="calculation-row">
+
             <span>জমার শতাংশ</span>
             <strong id="paidPercentPreview">০%</strong>
+
           </div>
 
           <div class="calculation-row">
+
             <span>বাকি শতাংশ</span>
             <strong id="duePercentPreview">০%</strong>
+
           </div>
 
         </div>
 
         <label for="saleNote">নোট</label>
+
         <textarea
           id="saleNote"
           rows="3"
@@ -463,27 +570,33 @@
     <section id="deliverySection" hidden>
 
       <div class="panel coming-soon">
+
         <h3>ডেলিভারি ব্যবস্থা</h3>
-        <p>এই বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।</p>
+
+        <p>
+          এই বিভাগটি পরবর্তী ধাপে তৈরি করা হবে।
+        </p>
+
       </div>
 
     </section>
 
   </main>
 
-<!-- TensorFlow AI Library -->
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <!-- CASH MANAGER CORE -->
+  <script src="../js/stock-core.js"></script>
 
-<!-- MobileNet AI Model -->
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+  <!-- CAMERA ENGINE -->
+  <script src="../js/camera.js"></script>
 
-<!-- CASH MANAGER Modules -->
-<script src="../js/camera.js"></script>
-<script src="../js/sales-scan-ai.js"></script>
-<script src="../js/sales.js"></script>
-<script src="../js/sales-camera.js"></script>
+  <!-- AI ENGINE -->
+  <script src="../js/sales-scan-ai.js"></script>
+
+  <!-- SALES SYSTEM -->
+  <script src="../js/sales.js"></script>
+
+  <!-- SALES CAMERA CONTROLLER -->
+  <script src="../js/sales-camera.js"></script>
 
 </body>
 </html>
-
-
