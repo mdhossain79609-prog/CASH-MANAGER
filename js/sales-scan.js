@@ -193,7 +193,8 @@ async function prepareProducts() {
   return prepared;
 }
 
-/* START FRONT CAMERA */
+
+/* START IMAGE SCANNER - UPDATED */
 
 async function startScanner() {
   try {
@@ -203,15 +204,37 @@ async function startScanner() {
       );
     }
 
+    startBtn.disabled = true;
+    stopBtn.disabled = true;
+
+    statusText.textContent = "প্রস্তুত হচ্ছে";
+    cameraMessage.textContent = "AI মডেল প্রস্তুত হচ্ছে...";
+
+    /* Load AI model automatically */
+    if (!window.CMImageAI) {
+      throw new Error("AI Image Engine পাওয়া যায়নি।");
+    }
+
+    const aiReady = await window.CMImageAI.load();
+
+    if (!aiReady || !window.CMImageAI.ready) {
+      throw new Error(
+        "AI প্রস্তুত হয়নি। ম্যানুয়াল পদ্ধতি ব্যবহার করুন।"
+      );
+    }
+
+    cameraMessage.textContent =
+      "স্টোরেজের পণ্যের ছবি প্রস্তুত হচ্ছে...";
+
     const products = await prepareProducts();
 
     if (products.length === 0) {
-      alert(
-        "স্টোরেজে কোনো পণ্যের ছবি পাওয়া যায়নি। আগে পণ্যের ছবি নিবন্ধন করুন।"
+      throw new Error(
+        "স্টোরেজে কোনো ব্যবহারযোগ্য পণ্যের ছবি পাওয়া যায়নি।"
       );
-      return;
     }
 
+    /* Start front camera */
     cameraStream = await navigator.mediaDevices.getUserMedia({
       audio: false,
       video: {
@@ -222,28 +245,52 @@ async function startScanner() {
     });
 
     video.srcObject = cameraStream;
+
+    await new Promise((resolve, reject) => {
+      if (video.readyState >= 2) {
+        resolve();
+        return;
+      }
+
+      video.onloadedmetadata = () => resolve();
+
+      video.onerror = () => {
+        reject(new Error("ক্যামেরার ভিডিও চালু হয়নি।"));
+      };
+    });
+
     await video.play();
 
     statusText.textContent = "চালু";
-    cameraMessage.textContent = "পণ্য ক্যামেরার সামনে ধরুন";
+    cameraMessage.textContent =
+      "পণ্য ক্যামেরার সামনে ধরুন";
 
     startBtn.disabled = true;
     stopBtn.disabled = false;
 
+    /* Keep screen awake */
     if ("wakeLock" in navigator) {
       try {
         wakeLock = await navigator.wakeLock.request("screen");
-      } catch (e) {
+      } catch (error) {
         console.log("Screen wake lock unavailable");
       }
     }
+
+    stopScanningTimer();
 
     scanTimer = setInterval(() => {
       scanProduct(products);
     }, 700);
 
   } catch (error) {
-    alert("ক্যামেরা চালু করা যায়নি: " + error.message);
+    console.error("Scanner Start Error:", error);
+
+    alert(
+      "স্ক্যানার চালু করা যায়নি:\n" +
+      (error.message || "অজানা সমস্যা")
+    );
+
     stopScanner();
   }
 }
