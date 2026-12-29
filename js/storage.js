@@ -187,6 +187,7 @@
     const required = [
       "getProducts",
       "saveProducts",
+      "ensureProduct", 
       "getStock",
       "getAverageCost",
       "getStoreData",
