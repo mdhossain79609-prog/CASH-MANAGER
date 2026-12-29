@@ -1886,22 +1886,6 @@ function CMOpenStore(store) {
   CMRenderStore(store);
 }
 
-function CMOpenTransfer() {
-  const mainPanel = document.getElementById("mainStorePanel");
-  const reservedPanel = document.getElementById("reservedStorePanel");
-  const transferPanel = document.getElementById("transferPanel");
-
-  if (!mainPanel || !reservedPanel || !transferPanel) {
-    console.error("ট্রান্সফার প্যানেল পাওয়া যায়নি।");
-    return;
-  }
-
-  mainPanel.hidden = true;
-  reservedPanel.hidden = true;
-  transferPanel.hidden = false;
-
-  CMUpdateTransferProducts();
-}
 
 
 function CMClosePanels() {
@@ -2875,7 +2859,7 @@ if (inlinePreviewBox) {
   };
 
   window.CMOpenStore = CMOpenStore;
-  window.CMOpenTransfer = CMOpenTransfer;
+  
   window.CMClosePanels = CMClosePanels;
   window.CMRenderStore = CMRenderStore;
   window.CMChangePage = CMChangePage;
