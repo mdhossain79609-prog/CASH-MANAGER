@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="bn">
 <head>
@@ -39,6 +38,7 @@
       text-align: center;
       text-decoration: none;
       cursor: pointer;
+      box-sizing: border-box;
     }
 
     .storage-card span {
@@ -63,43 +63,33 @@
       background: #fff;
       border-radius: 12px;
       border: 1px solid #dce4ef;
+      min-width: 0;
     }
 
-    .storage-panel input,
-    .storage-panel select {
+    .storage-toolbar {
       width: 100%;
-      box-sizing: border-box;
-      min-height: 42px;
-      padding: 9px;
-      margin: 7px 0 12px;
+      margin: 12px 0;
     }
 
-    .storage-panel button {
+    .storage-toolbar input {
+      width: 100%;
+      min-height: 42px;
+      padding: 9px 12px;
+      box-sizing: border-box;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .storage-back-button {
       min-height: 40px;
-      padding: 8px 14px;
-      margin: 5px 4px 5px 0;
+      padding: 8px 16px;
+      margin-top: 14px;
       border: 0;
       border-radius: 8px;
       background: #073477;
-      color: white;
+      color: #fff;
       cursor: pointer;
-    }
-
-    .storage-panel table {
-      border-collapse: collapse;
-    }
-
-    .storage-panel th,
-    .storage-panel td {
-      padding: 9px;
-      border: 1px solid #dce4ef;
-      text-align: left;
-      vertical-align: middle;
-      font-size: 13px;
-    }
-
-    .storage-panel th {
-      background: #edf3fb;
     }
 
     @media (max-width: 420px) {
@@ -114,132 +104,170 @@
       .storage-card h3 {
         font-size: 14px;
       }
+
+      .storage-panel {
+        padding: 9px;
+      }
     }
   </style>
 </head>
 
 <body>
 
-<header class="topbar">
-  <a href="../index.html"
-     aria-label="হোম পেজে ফিরে যান"
-     style="
-       display:inline-flex;
-       align-items:center;
-       justify-content:center;
-       width:40px;
-       height:40px;
-       margin-right:10px;
-       border-radius:9px;
-       background:#e8f1ff;
-       color:#073477;
-       text-decoration:none;
-       font-size:24px;
-       font-weight:bold;
-     ">←</a>
+  <!-- HEADER -->
 
-  <div>
-    <h2>CASH MANAGER</h2>
-    <p>স্টোর ব্যবস্থাপনা</p>
-  </div>
-</header>
+  <header class="topbar">
 
-<main class="storage-container">
+    <a
+      href="../index.html"
+      aria-label="হোম পেজে ফিরে যান"
+      style="
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        width:40px;
+        height:40px;
+        margin-right:10px;
+        border-radius:9px;
+        background:#e8f1ff;
+        color:#073477;
+        text-decoration:none;
+        font-size:24px;
+        font-weight:bold;
+      "
+    >←</a>
 
-  <h2>পণ্য ও স্টোর ব্যবস্থাপনা</h2>
-
-  <!-- STORAGE MENU -->
-
-  <section class="storage-menu">
-
-    <a href="identify.html" class="storage-card">
-      <span>🔍</span>
-      <h3>পণ্য নিবন্ধন</h3>
-      <p>নতুন পণ্য শনাক্ত ও নিবন্ধন করুন</p>
-    </a>
-
-    <button type="button"
-            class="storage-card"
-            onclick="CMOpenStore('main')">
-      <span>🏬</span>
-      <h3>মেইন স্টোর</h3>
-      <p>ক্যাটাগরি অনুযায়ী পণ্য ও হিসাব</p>
-    </button>
-
-    <button type="button"
-            class="storage-card"
-            onclick="CMOpenStore('reserved')">
-      <span>📦</span>
-      <h3>সংরক্ষিত স্টোর</h3>
-      <p>আলাদা সংরক্ষিত পণ্য ও হিসাব</p>
-    </button>
-
-
-  </section>
-
-  <!-- MAIN STORE -->
-
-  <section id="mainStorePanel"
-           class="storage-panel"
-           hidden>
-
-    <h2>🏬 মেইন স্টোর</h2>
-
-    <p>ক্যাটাগরি অনুযায়ী নিবন্ধিত পণ্যের তালিকা</p>
-
-    <div class="storage-toolbar">
-      <input
-        type="search"
-        id="mainStoreSearch"
-        placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
-        oninput="CMRenderStore('main')"
-      >
+    <div>
+      <h2>CASH MANAGER</h2>
+      <p>স্টোর ব্যবস্থাপনা</p>
     </div>
-    <div id="mainStoreToolbar" class="cm-store-toolbar"></div>
 
-    <div id="mainStoreProducts"></div>
+  </header>
 
-    <button type="button" onclick="CMClosePanels()">
-      ফিরে যান
-    </button>
+  <main class="storage-container">
 
-  </section>
+    <h2>পণ্য ও স্টোর ব্যবস্থাপনা</h2>
 
-  <!-- RESERVED STORE -->
+    <!-- STORAGE MENU -->
 
-  <section id="reservedStorePanel"
-           class="storage-panel"
-           hidden>
+    <section class="storage-menu">
 
-    <h2>📦 সংরক্ষিত স্টোর</h2>
+      <a href="identify.html" class="storage-card">
+        <span>🔍</span>
+        <h3>পণ্য নিবন্ধন</h3>
+        <p>নতুন পণ্য শনাক্ত ও নিবন্ধন করুন</p>
+      </a>
 
-    <p>সংরক্ষিত পণ্যের তালিকা ও পরিমাণ</p>
-
-    <div class="storage-toolbar">
-      <input
-        type="search"
-        id="reservedStoreSearch"
-        placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
-        oninput="CMRenderStore('reserved')"
+      <button
+        type="button"
+        class="storage-card"
+        onclick="CMOpenStore('main')"
       >
-    </div>
-    <div id="reservedStoreToolbar" class="cm-store-toolbar"></div>
+        <span>🏬</span>
+        <h3>মেইন স্টোর</h3>
+        <p>ক্যাটাগরি অনুযায়ী পণ্য ও হিসাব</p>
+      </button>
 
-    <div id="reservedStoreProducts"></div>
+      <button
+        type="button"
+        class="storage-card"
+        onclick="CMOpenStore('reserved')"
+      >
+        <span>📦</span>
+        <h3>সংরক্ষিত স্টোর</h3>
+        <p>সংরক্ষিত পণ্য ও পরিমাণ</p>
+      </button>
 
-    <button type="button" onclick="CMClosePanels()">
-      ফিরে যান
-    </button>
+    </section>
 
-  </section>
+    <!-- MAIN STORE -->
 
+    <section
+      id="mainStorePanel"
+      class="storage-panel"
+      hidden
+    >
 
-</main>
+      <h2>🏬 মেইন স্টোর</h2>
 
-<!-- প্রথমে Stock Core, তারপর Storage -->
+      <p>ক্যাটাগরি অনুযায়ী নিবন্ধিত পণ্যের তালিকা</p>
 
-<script src="../js/stock-core.js"></script>
-<script src="../js/storage.js"></script>
+      <div class="storage-toolbar">
+
+        <input
+          type="search"
+          id="mainStoreSearch"
+          placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
+          oninput="CMRenderStore('main')"
+          autocomplete="off"
+        >
+
+      </div>
+
+      <div
+        id="mainStoreToolbar"
+        class="cm-store-toolbar"
+      ></div>
+
+      <div id="mainStoreProducts"></div>
+
+      <button
+        type="button"
+        class="storage-back-button"
+        onclick="CMClosePanels()"
+      >
+        ফিরে যান
+      </button>
+
+    </section>
+
+    <!-- RESERVED STORE -->
+
+    <section
+      id="reservedStorePanel"
+      class="storage-panel"
+      hidden
+    >
+
+      <h2>📦 সংরক্ষিত স্টোর</h2>
+
+      <p>সংরক্ষিত পণ্যের তালিকা ও পরিমাণ</p>
+
+      <div class="storage-toolbar">
+
+        <input
+          type="search"
+          id="reservedStoreSearch"
+          placeholder="পণ্যের নাম, কোম্পানি বা ID দিয়ে খুঁজুন"
+          oninput="CMRenderStore('reserved')"
+          autocomplete="off"
+        >
+
+      </div>
+
+      <div
+        id="reservedStoreToolbar"
+        class="cm-store-toolbar"
+      ></div>
+
+      <div id="reservedStoreProducts"></div>
+
+      <button
+        type="button"
+        class="storage-back-button"
+        onclick="CMClosePanels()"
+      >
+        ফিরে যান
+      </button>
+
+    </section>
+
+  </main>
+
+  <!-- JAVASCRIPT LOAD ORDER -->
+
+  <script src="../js/stock-core.js"></script>
+  <script src="../js/storage.js"></script>
 
 </body>
 </html>
