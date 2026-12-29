@@ -2221,13 +2221,39 @@ function CMPrepareInlineTransfer(from, to, productId, qty) {
   }
 }
 
-  function CMCancelTransferPreview() {
-    state.transferPreview = null;
+  
+function CMCancelTransferPreview() {
+  // Transfer plan বাতিল
+  state.transferPreview = null;
 
-    const box = byId("transferPreview");
+  // পুরোনো ও নতুন দুই প্রিভিউ পরিষ্কার
+  const previewIds = [
+    "transferPreview",
+    "cmInlineTransferPreview"
+  ];
 
-    if (box) box.innerHTML = "";
+  previewIds.forEach(function (id) {
+    const box = byId(id);
+
+    if (box) {
+      box.innerHTML = "";
+    }
+  });
+
+  // পরিমাণ ইনপুট পরিষ্কার
+  const qtyInput = byId("cmInlineTransferQty");
+
+  if (qtyInput) {
+    qtyInput.value = "";
   }
+
+  const oldQtyInput = byId("transferQty");
+
+  if (oldQtyInput) {
+    oldQtyInput.value = "";
+  }
+}
+
 
   function CMConfirmTransfer() {
     if (state.transferBusy) return;
@@ -2387,10 +2413,32 @@ function CMPrepareInlineTransfer(from, to, productId, qty) {
         );
       }
 
-      state.transferPreview = null;
+      
+state.transferPreview = null;
 
+// দুই ধরনের প্রিভিউ পরিষ্কার
 const previewBox = byId("transferPreview");
 const inlinePreviewBox = byId("cmInlineTransferPreview");
+
+if (previewBox) {
+  previewBox.innerHTML = "";
+}
+
+if (inlinePreviewBox) {
+  inlinePreviewBox.innerHTML = "";
+}
+
+// পরিমাণ ইনপুট পরিষ্কার
+const qtyInput = byId("cmInlineTransferQty");
+
+if (qtyInput) {
+  qtyInput.value = "";
+}
+
+// পণ্য নির্বাচন পরিষ্কার
+state.selectedProductId = null;
+state.selectedProductStore = null;
+
 
 if (previewBox) {
   previewBox.innerHTML = "";
