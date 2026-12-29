@@ -1834,142 +1834,11 @@ function CMClosePanels() {
   if (transferPanel) transferPanel.hidden = true;
 }
 
-  function CMPrepareTransfer() {
-    if (state.transferBusy) return;
 
-    const core = requireCore();
 
-    const fromInput = byId("transferFrom");
-    const toInput = byId("transferTo");
-    const productInput = byId("transferProduct");
-    const qtyInput = byId("transferQty");
-    const previewBox = byId("transferPreview");
 
-    if (
-      !fromInput ||
-      !toInput ||
-      !productInput ||
-      !qtyInput ||
-      !previewBox
-    ) {
-      alert("স্থানান্তর ফর্মের প্রয়োজনীয় উপাদান পাওয়া যায়নি।");
-      return;
-    }
 
-    const from = fromInput.value;
-    const to = toInput.value;
-    const productId = productInput.value;
-    const qty = number(qtyInput.value);
-
-    if (!STORES.includes(from) || !STORES.includes(to)) {
-      alert("সঠিক স্টোর নির্বাচন করুন।");
-      return;
-    }
-
-    if (from === to) {
-      alert("একই স্টোরে স্থানান্তর করা যাবে না।");
-      return;
-    }
-
-    if (!productId) {
-      alert("পণ্য নির্বাচন করুন।");
-      return;
-    }
-
-    if (!Number.isFinite(qty) || qty <= 0) {
-      alert("সঠিক পরিমাণ লিখুন।");
-      return;
-    }
-
-    const matches = getProducts().filter(function (product) {
-      return getProductId(product) === productId;
-    });
-
-    if (matches.length !== 1) {
-      alert(
-        "এই Product ID-এর পণ্য একবারের বেশি বা একবারও পাওয়া যায়নি। " +
-        "আগে পণ্যের পরিচয় ঠিক করুন।"
-      );
-      return;
-    }
-
-    const product = matches[0];
-
-    const integrity = core.validateStoreIntegrity(product);
-
-    if (!integrity || integrity.valid !== true) {
-      alert("পণ্যের স্টোর ডেটায় সমস্যা আছে। স্থানান্তর বন্ধ করা হয়েছে।");
-      return;
-    }
-
-    const beforeSource = getStock(product, from);
-    const beforeDestination = getStock(product, to);
-
-    if (qty > beforeSource) {
-      alert("উৎস স্টোরে পর্যাপ্ত স্টক নেই।");
-      return;
-    }
-
-    let plan;
-
-    try {
-      plan = core.planFIFO(product, from, qty);
-    } catch (error) {
-      alert("FIFO পরিকল্পনা তৈরি করা যায়নি: " + error.message);
-      return;
-    }
-
-    if (!plan) {
-      alert("FIFO পরিকল্পনা পাওয়া যায়নি।");
-      return;
-    }
-
-    state.transferPreview = {
-      productId: productId,
-      from: from,
-      to: to,
-      qty: qty,
-      beforeSource: beforeSource,
-      beforeDestination: beforeDestination,
-      plan: plan
-    };
-
-    let html =
-      '<div class="cm-transfer-preview-card">' +
-      "<strong>স্থানান্তর যাচাই</strong><br>" +
-      "পণ্য: " + escapeHTML(getProductName(product)) + "<br>" +
-      "পরিমাণ: " + qty + "<br>" +
-      "উৎস: " + STORE_LABELS[from] + "<br>" +
-      "গন্তব্য: " + STORE_LABELS[to] + "<br>" +
-      "স্থানান্তরের আগে উৎস স্টক: " + beforeSource + "<br>" +
-      "স্থানান্তরের আগে গন্তব্য স্টক: " +
-      beforeDestination +
-      "<br><br><strong>FIFO ব্যাচ পরিকল্পনা</strong>";
-
-    const allocations = plan.allocations || [];
-
-    allocations.forEach(function (allocation) {
-      html +=
-        "<div>ব্যাচ: " +
-        escapeHTML(
-          allocation.batchId ||
-          allocation.originalBatchId ||
-          "পরিচয় নেই"
-        ) +
-        " — পরিমাণ: " +
-        number(allocation.qty) +
-        "</div>";
-    });
-
-    html +=
-      '<button type="button" onclick="CMConfirmTransfer()">' +
-      "স্থানান্তর নিশ্চিত করুন</button>" +
-      '<button type="button" onclick="CMCancelTransferPreview()">' +
-      "বাতিল করুন</button>" +
-      "</div>";
-
-    previewBox.innerHTML = html;
-  }
+    
    
 function CMPrepareInlineTransfer(from, to, productId, qty) {
   if (state.transferBusy) return;
@@ -2064,82 +1933,7 @@ function CMPrepareInlineTransfer(from, to, productId, qty) {
       from: from,
       to: to,
       qty: qty,
-      beforeSource: beforeSource,
-      beforeDestination: beforeDestination,
-      plan: plan
-    };
-
-    let html =
-      '<div class="cm-transfer-preview-card">' +
-      '<strong>স্থানান্তরের আগে যাচাই করুন</strong>' +
-      '<div>পণ্য: ' +
-      escapeHTML(getProductName(product)) +
-      '</div>' +
-      '<div>পরিমাণ: ' + qty + '</div>' +
-      '<div>উৎস: ' + escapeHTML(STORE_LABELS[from]) + '</div>' +
-      '<div>গন্তব্য: ' + escapeHTML(STORE_LABELS[to]) + '</div>' +
-      '<div>বর্তমান উৎস স্টক: ' + beforeSource + '</div>' +
-      '<div>বর্তমান গন্তব্য স্টক: ' +
-      beforeDestination + '</div>' +
-      '<div>FIFO মোট ক্রয়মূল্য: ' +
-      money(plan.totalCost) + '</div>' +
-      '<hr><strong>FIFO ব্যাচের বিবরণ</strong>';
-
-    plan.allocations.forEach(function (allocation) {
-      html +=
-        '<div class="cm-transfer-allocation">' +
-        '<div>Batch ID: ' +
-        escapeHTML(allocation.batchId) +
-        '</div>' +
-        '<div>Original Batch ID: ' +
-        escapeHTML(allocation.originalBatchId) +
-        '</div>' +
-        '<div>পরিমাণ: ' +
-        number(allocation.qty) +
-        '</div>' +
-        '<div>প্রতি এককের ক্রয়মূল্য: ' +
-        money(allocation.cost) +
-        '</div>' +
-        '<div>সরবরাহকারী: ' +
-        escapeHTML(allocation.supplier || "উল্লেখ নেই") +
-        '</div>' +
-        '<div>Purchase ID: ' +
-        escapeHTML(allocation.purchaseId || "উল্লেখ নেই") +
-        '</div>' +
-        '</div>';
-    });
-
-    html +=
-      '<div class="cm-transfer-confirm-actions">' +
-      '<button type="button" ' +
-      'onclick="CMConfirmTransfer()">' +
-      'স্থানান্তর নিশ্চিত করুন</button>' +
-      '<button type="button" ' +
-      'onclick="CMCancelTransferPreview()">' +
-      'বাতিল করুন</button>' +
-      '</div></div>';
-
-    const previewBox = byId("cmInlineTransferPreview");
-
-    if (!previewBox) {
-      state.transferPreview = null;
-      throw new Error("ইনলাইন প্রিভিউ দেখানোর জায়গা পাওয়া যায়নি।");
-    }
-
-    previewBox.innerHTML = html;
-
-    const oldPreview = byId("transferPreview");
-
-    if (oldPreview) {
-      oldPreview.innerHTML = "";
-    }
-
-  } catch (error) {
-    console.error("Inline transfer preview:", error);
-
-    state.transferPreview = null;
-
-    alert(
+      beforeSource: beforeSalert(
       "স্থানান্তরের পরিকল্পনা তৈরি করা যায়নি।\n" +
       (error.message || "অজানা সমস্যা")
     );
@@ -2800,7 +2594,7 @@ if (inlinePreviewBox) {
   window.CMRenderStore = CMRenderStore;
   window.CMChangePage = CMChangePage;
 
-  window.CMPrepareTransfer = CMPrepareTransfer;
+  
   window.CMPrepareInlineTransfer = CMPrepareInlineTransfer;
   window.CMConfirmTransfer = CMConfirmTransfer;
   window.CMCancelTransferPreview = CMCancelTransferPreview;
