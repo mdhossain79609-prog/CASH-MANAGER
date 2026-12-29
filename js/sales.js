@@ -1,10 +1,20 @@
 
 /* =========================================================
    CASH MANAGER - SALES SYSTEM
-   Version: 2.3.0
-   Stock Source: MAIN STORE ONLY
-   Stock Authority: CMStockCore 1.4.1
-   FIFO + Discount + VAT + Payment + Cancellation
+   Version: 2.4.0
+
+   Main Store Only
+   Core FIFO Stock Deduction
+   Exact Batch Allocation Restore on Cancellation
+   Discount + VAT + Payment
+   Fail-Closed Sales Data Handling
+   Best-Effort Rollback + Read-After-Write Verification
+
+   IMPORTANT:
+   1. All sales are from Main Store only.
+   2. Reserved Store cannot be sold directly.
+   3. CMStockCore is the only stock mutation authority.
+   4. LocalStorage does not provide atomic transactions.
 ========================================================= */
 
 (() => {
@@ -18,39 +28,58 @@
   let cart = [];
   let saleProcessing = false;
   let cancelProcessing = false;
+  let dataReady = false;
 
   const $ = id => document.getElementById(id);
 
-  const productSelect = $("productSelect");
-  const selectedProductInfo = $("selectedProductInfo");
-  const saleQty = $("saleQty");
-  const salePrice = $("salePrice");
-  const cartList = $("cartList");
-  const grandTotal = $("grandTotal");
-  const paymentType = $("paymentType");
-  const paidAmount = $("paidAmount");
+  const money = value =>
+    "৳" + Number(value || 0).toLocaleString("en-BD", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
 
-  /* =========================================================
-     CORE VALIDATION
-  ========================================================= */
+  const number = value => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  function showMessage(message, type = "info") {
+    let el = $("salesMessage");
+
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "salesMessage";
+      el.style.cssText =
+        "padding:10px;margin:10px 0;border-radius:7px;font-size:14px;";
+      const target = $("storageSaleSection") || document.body;
+      target.prepend(el);
+    }
+
+    el.textContent = message;
+    el.style.background =
+      type === "error" ? "#ffe5e5" :
+      type === "success" ? "#e4f7e9" : "#e8f1ff";
+
+    el.style.color =
+      type === "error" ? "#a00000" :
+      type === "success" ? "#075c24" : "#17457a";
+  }
 
   function requireCore() {
     const core = window.CMStockCore;
 
     if (!core) {
-      throw new Error(
-        "CMStockCore পাওয়া যায়নি। sales.html-এ stock-core.js আগে লোড করুন।"
-      );
+      throw new Error("Stock Core লোড হয়নি।");
     }
 
     if (String(core.version) !== REQUIRED_CORE_VERSION) {
       throw new Error(
-        "Stock Core version মিলছে না। প্রয়োজন: " +
+        "Stock Core version mismatch. Required: " +
         REQUIRED_CORE_VERSION
       );
     }
 
-    const requiredMethods = [
+    const required = [
       "getProducts",
       "saveProducts",
       "getStock",
@@ -58,389 +87,219 @@
       "restoreAllocations"
     ];
 
-    for (const method of requiredMethods) {
+    for (const method of required) {
       if (typeof core[method] !== "function") {
-        throw new Error(
-          "Stock Core-এর প্রয়োজনীয় ফাংশন পাওয়া যায়নি: " + method
-        );
+        throw new Error("Stock Core API অনুপস্থিত: " + method);
       }
     }
 
     return core;
   }
 
-  /* =========================================================
-     DATA HELPERS
-  ========================================================= */
+  function readProducts() {
+    const raw = localStorage.getItem(PRODUCT_KEY);
 
-  function readData(key, fallback = []) {
+    if (raw === null) return [];
+
+    let data;
+
     try {
-      const value = JSON.parse(localStorage.getItem(key));
-      return Array.isArray(value) ? value : fallback;
+      data = JSON.parse(raw);
     } catch {
-      return fallback;
+      throw new Error(
+        "পণ্যের তথ্য পড়া যাচ্ছে না। তথ্য ঠিক না করে বিক্রয় করবেন না।"
+      );
     }
+
+    if (!Array.isArray(data)) {
+      throw new Error("পণ্যের ডেটা ফরম্যাট সঠিক নয়।");
+    }
+
+    return data;
+  }
+
+  function readSales() {
+    const raw = localStorage.getItem(SALES_KEY);
+
+    if (raw === null) return [];
+
+    let data;
+
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      throw new Error(
+        "বিক্রয় ইতিহাসের JSON নষ্ট বা অবৈধ। নতুন বিক্রয় বন্ধ রাখা হয়েছে।"
+      );
+    }
+
+    if (!Array.isArray(data)) {
+      throw new Error(
+        "বিক্রয় ইতিহাসের ডেটা ফরম্যাট সঠিক নয়।"
+      );
+    }
+
+    return data;
   }
 
   function saveSales(sales) {
-    localStorage.setItem(SALES_KEY, JSON.stringify(sales));
-
-    const saved = readData(SALES_KEY, null);
-
-    if (!saved || saved.length !== sales.length) {
-      throw new Error("বিক্রয়ের তথ্য সংরক্ষণ যাচাই করা যায়নি।");
+    if (!Array.isArray(sales)) {
+      throw new Error("বিক্রয় তালিকা সঠিক নয়।");
     }
-  }
 
-  function getProducts() {
-    return requireCore().getProducts();
-  }
+    const serialized = JSON.stringify(sales);
+    localStorage.setItem(SALES_KEY, serialized);
 
-  function saveProducts(products) {
-    requireCore().saveProducts(products);
-
-    const saved = requireCore().getProducts();
+    const saved = JSON.parse(localStorage.getItem(SALES_KEY));
 
     if (!Array.isArray(saved)) {
-      throw new Error("পণ্যের তথ্য সংরক্ষণ যাচাই করা যায়নি।");
+      throw new Error("বিক্রয় তথ্য সংরক্ষণ যাচাই করা যায়নি।");
     }
 
-    if (saved.length !== products.length) {
-      throw new Error("সংরক্ষিত পণ্যের সংখ্যা মিলছে না।");
+    if (saved.length !== sales.length) {
+      throw new Error("বিক্রয় তথ্য সংরক্ষণ সম্পূর্ণ হয়নি।");
     }
-
-    return saved;
   }
 
-  function getSales() {
-    return readData(SALES_KEY);
-  }
-
-  function money(value) {
-    return "৳ " + (Number(value) || 0).toFixed(2);
-  }
-
-  function number(value) {
-    const n = Number(value);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#39;"
-    })[char]);
-  }
-
-  function cloneData(value) {
-    return JSON.parse(JSON.stringify(value));
-  }
-
-  function getProduct(id) {
-    return getProducts().find(
-      product => String(product.productId) === String(id)
-    );
-  }
-
-  /* =========================================================
-     MAIN STORE STOCK ONLY
-  ========================================================= */
-
-  function getStock(product) {
-    if (!product) return 0;
-
-    return number(
-      requireCore().getStock(product, MAIN_STORE)
-    );
-  }
-
-  function isActiveProduct(product) {
+  function isActive(product) {
     return product && product.isActive !== false;
   }
 
-  function getCartQty(productId) {
-    return cart
-      .filter(item => String(item.productId) === String(productId))
-      .reduce((sum, item) => sum + number(item.qty), 0);
+  function getProductById(products, productId) {
+    return products.find(p =>
+      String(p.productId || p.id || "") === String(productId)
+    );
   }
 
-  /* =========================================================
-     PRODUCT SELECT
-  ========================================================= */
+  function getMainStock(product) {
+    const core = requireCore();
+    return number(core.getStock(product, MAIN_STORE));
+  }
+
+  function getSalePrice(product) {
+    return number(product.salePrice);
+  }
+
+  function getPurchaseCost(product) {
+    const core = requireCore();
+    return number(core.getAverageCost(product, MAIN_STORE));
+  }
+
+  function formatProductInfo(product) {
+    const stock = getMainStock(product);
+
+    return [
+      product.name || "নাম নেই",
+      "প্রধান স্টকে: " + stock,
+      "বিক্রয় মূল্য: " + money(getSalePrice(product))
+    ].join(" | ");
+  }
+
+  function getProductsForSale() {
+    const products = readProducts();
+
+    return products.filter(product => {
+      if (!isActive(product)) return false;
+
+      try {
+        return getMainStock(product) > 0;
+      } catch {
+        return false;
+      }
+    });
+  }
 
   function renderProductOptions() {
-    if (!productSelect) return;
+    const select = $("productSelect");
+    if (!select) return;
+
+    let products;
 
     try {
-      const products = getProducts();
-
-      productSelect.innerHTML =
-        '<option value="">পণ্য নির্বাচন করুন</option>';
-
-      products.forEach(product => {
-        if (!isActiveProduct(product)) return;
-
-        const stock = getStock(product);
-
-        if (stock <= 0) return;
-
-        const option = document.createElement("option");
-
-        option.value = product.productId;
-        option.textContent =
-          `${product.name} — প্রধান স্টোর: ${stock}`;
-
-        productSelect.appendChild(option);
-      });
-
+      products = getProductsForSale();
     } catch (error) {
-      productSelect.innerHTML =
-        '<option value="">স্টক তথ্য পাওয়া যায়নি</option>';
-
-      console.error("Sales product loading error:", error);
-    }
-  }
-
-  function showSelectedProduct() {
-    if (!selectedProductInfo || !productSelect) return;
-
-    try {
-      const product = getProduct(productSelect.value);
-
-      if (!product || !isActiveProduct(product)) {
-        selectedProductInfo.textContent =
-          "পণ্য নির্বাচন করলে বিস্তারিত দেখা যাবে।";
-        return;
-      }
-
-      const stock = getStock(product);
-      const cartQty = getCartQty(product.productId);
-      const remaining = Math.max(0, stock - cartQty);
-
-      selectedProductInfo.innerHTML = `
-        <strong>${escapeHTML(product.name)}</strong>
-        <p>স্টোর: প্রধান স্টোর</p>
-        <p>প্রধান স্টোরের মোট স্টক: ${stock}</p>
-        <p>কার্টে যোগ হয়েছে: ${cartQty}</p>
-        <p>বিক্রয়ের জন্য অবশিষ্ট: ${remaining}</p>
-      `;
-
-      if (salePrice) {
-        salePrice.value = number(product.salePrice);
-      }
-
-    } catch (error) {
-      selectedProductInfo.textContent = error.message;
-    }
-  }
-
-  /* =========================================================
-     ADD PRODUCT TO CART
-  ========================================================= */
-
-  function addToCart() {
-    try {
-      const product = getProduct(productSelect?.value);
-
-      if (!product || !isActiveProduct(product)) {
-        alert("সক্রিয় পণ্য নির্বাচন করুন।");
-        return false;
-      }
-
-      const qty = number(saleQty?.value);
-      const price = number(salePrice?.value);
-
-      if (!Number.isFinite(qty) || qty <= 0) {
-        alert("সঠিক বিক্রয় পরিমাণ লিখুন।");
-        return false;
-      }
-
-      if (!Number.isFinite(price) || price < 0) {
-        alert("সঠিক বিক্রয় মূল্য লিখুন।");
-        return false;
-      }
-
-      const currentStock = getStock(product);
-      const alreadyAdded = getCartQty(product.productId);
-
-      if (qty + alreadyAdded > currentStock) {
-        alert(
-          "প্রধান স্টোরে পর্যাপ্ত স্টক নেই।\n" +
-          "বর্তমান স্টক: " + currentStock + "\n" +
-          "কার্টে আছে: " + alreadyAdded
-        );
-        return false;
-      }
-
-      const existing = cart.find(
-        item => String(item.productId) === String(product.productId)
-      );
-
-      if (existing) {
-        existing.qty += qty;
-        existing.price = price;
-      } else {
-        cart.push({
-          productId: product.productId,
-          name: product.name,
-          qty,
-          price,
-          photo: product.photo || ""
-        });
-      }
-
-      renderCart();
-      showSelectedProduct();
-
-      return true;
-
-    } catch (error) {
-      alert("কার্টে পণ্য যোগ করা যায়নি: " + error.message);
-      return false;
-    }
-  }
-
-  /* =========================================================
-     CART CONTROLS
-  ========================================================= */
-
-  function changeCartQty(index, change) {
-    const item = cart[index];
-    if (!item) return;
-
-    try {
-      const product = getProduct(item.productId);
-
-      if (!product || !isActiveProduct(product)) {
-        alert("পণ্যটি বর্তমানে সক্রিয় নয়।");
-        return;
-      }
-
-      const nextQty = item.qty + change;
-
-      if (nextQty <= 0) {
-        removeCartItem(index);
-        return;
-      }
-
-      const otherQty = cart
-        .filter((row, i) =>
-          i !== index &&
-          String(row.productId) === String(item.productId)
-        )
-        .reduce((sum, row) => sum + number(row.qty), 0);
-
-      if (nextQty + otherQty > getStock(product)) {
-        alert("প্রধান স্টোরে পর্যাপ্ত স্টক নেই।");
-        return;
-      }
-
-      item.qty = nextQty;
-
-      renderCart();
-      showSelectedProduct();
-
-    } catch (error) {
-      alert(error.message);
-    }
-  }
-
-  function removeCartItem(index) {
-    cart.splice(index, 1);
-    renderCart();
-    showSelectedProduct();
-  }
-
-  function renderCart() {
-    if (!cartList) return;
-
-    if (!cart.length) {
-      cartList.innerHTML =
-        '<p class="empty">এখনো কোনো পণ্য যোগ করা হয়নি।</p>';
-
-      updateBill();
+      showMessage(error.message, "error");
+      select.innerHTML =
+        '<option value="">পণ্যের তথ্য পাওয়া যায়নি</option>';
       return;
     }
 
-    cartList.innerHTML = cart.map((item, index) => `
-      <div class="cart-item" style="
-        padding:12px;
-        margin-bottom:10px;
-        border:1px solid #d8e2ef;
-        border-radius:9px;
-      ">
-        <strong>${escapeHTML(item.name)}</strong>
+    select.innerHTML =
+      '<option value="">পণ্য নির্বাচন করুন</option>';
 
-        <p>স্টোর: প্রধান স্টোর</p>
+    products.forEach(product => {
+      const option = document.createElement("option");
+      option.value = product.productId || product.id;
+      option.textContent =
+        (product.name || "নাম নেই") +
+        " — স্টক: " + getMainStock(product) +
+        " — " + money(getSalePrice(product));
 
-        <p>দর: ${money(item.price)}</p>
-
-        <p>
-          পরিমাণ:
-          <button type="button" data-minus="${index}">−</button>
-          <strong>${item.qty}</strong>
-          <button type="button" data-plus="${index}">+</button>
-        </p>
-
-        <p>
-          মোট:
-          <strong>${money(item.qty * item.price)}</strong>
-        </p>
-
-        <button type="button" data-remove="${index}">
-          পণ্য বাদ দিন
-        </button>
-      </div>
-    `).join("");
-
-    cartList.querySelectorAll("[data-minus]").forEach(button => {
-      button.addEventListener("click", () => {
-        changeCartQty(Number(button.dataset.minus), -1);
-      });
+      select.appendChild(option);
     });
 
-    cartList.querySelectorAll("[data-plus]").forEach(button => {
-      button.addEventListener("click", () => {
-        changeCartQty(Number(button.dataset.plus), 1);
-      });
-    });
-
-    cartList.querySelectorAll("[data-remove]").forEach(button => {
-      button.addEventListener("click", () => {
-        removeCartItem(Number(button.dataset.remove));
-      });
-    });
-
-    updateBill();
+    updateSelectedProductInfo();
   }
 
-  /* =========================================================
-     BILL CALCULATION
-  ========================================================= */
+  function updateSelectedProductInfo() {
+    const select = $("productSelect");
+    const info = $("selectedProductInfo");
 
-  function getBill() {
+    if (!select || !info) return;
+
+    if (!select.value) {
+      info.textContent = "";
+      return;
+    }
+
+    try {
+      const products = readProducts();
+      const product = getProductById(products, select.value);
+
+      if (!product || !isActive(product)) {
+        info.textContent = "পণ্যটি সক্রিয় নয় বা পাওয়া যায়নি।";
+        return;
+      }
+
+      info.textContent = formatProductInfo(product);
+
+      const priceInput = $("salePrice");
+      if (priceInput) {
+        priceInput.value = getSalePrice(product);
+      }
+    } catch (error) {
+      info.textContent = error.message;
+    }
+  }
+
+  function getCartTotals() {
     const subtotal = cart.reduce(
       (sum, item) => sum + item.qty * item.price,
       0
     );
 
-    const discountPercent = Math.min(
-      100,
-      Math.max(0, number($("discountPercent")?.value))
+    const discountPercent = Math.max(
+      0,
+      Math.min(100, number($("discountPercent")?.value))
     );
+
+    const discount = subtotal * discountPercent / 100;
+    const afterDiscount = Math.max(0, subtotal - discount);
 
     const vatPercent = Math.max(
       0,
       number($("vatPercent")?.value)
     );
 
-    const discount = subtotal * discountPercent / 100;
-    const taxable = Math.max(0, subtotal - discount);
-    const vat = taxable * vatPercent / 100;
-    const total = taxable + vat;
+    const vat = afterDiscount * vatPercent / 100;
+    const total = afterDiscount + vat;
+
+    const estimatedCost = cart.reduce(
+      (sum, item) => sum + item.qty * item.estimatedCost,
+      0
+    );
+
+    const profit = afterDiscount - estimatedCost;
 
     return {
       subtotal,
@@ -448,122 +307,240 @@
       discount,
       vatPercent,
       vat,
-      total
+      total,
+      estimatedCost,
+      profit
     };
   }
 
-  function getPayment() {
-    const bill = getBill();
+  function renderCart() {
+    const list = $("cartList");
+    if (!list) return;
 
-    let paid = 0;
+    list.innerHTML = "";
 
-    if (paymentType?.value === "cash") {
-      paid = bill.total;
-    } else if (paymentType?.value === "partial") {
-      paid = number(paidAmount?.value);
+    if (!cart.length) {
+      list.textContent = "কার্টে কোনো পণ্য নেই।";
+    } else {
+      cart.forEach((item, index) => {
+        const row = document.createElement("div");
+        row.className = "cart-item";
+        row.style.cssText =
+          "display:flex;gap:8px;align-items:center;" +
+          "justify-content:space-between;padding:8px 0;" +
+          "border-bottom:1px solid #ddd;";
+
+        const details = document.createElement("div");
+        details.style.flex = "1";
+
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+
+        const sub = document.createElement("div");
+        sub.textContent =
+          "পরিমাণ: " + item.qty +
+          " × " + money(item.price) +
+          " = " + money(item.qty * item.price);
+
+        details.append(name, sub);
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "বাদ দিন";
+        remove.addEventListener("click", () => {
+          cart.splice(index, 1);
+          renderCart();
+        });
+
+        row.append(details, remove);
+        list.appendChild(row);
+      });
     }
 
-    paid = Math.min(bill.total, Math.max(0, paid));
-
-    const due = Math.max(0, bill.total - paid);
-
-    return {
-      paid,
-      due,
-      paidPercent: bill.total > 0
-        ? paid / bill.total * 100
-        : 0,
-      duePercent: bill.total > 0
-        ? due / bill.total * 100
-        : 0
-    };
+    updateTotals();
   }
 
-  function updateBill() {
-    const bill = getBill();
+  function updateTotals() {
+    const totals = getCartTotals();
 
     if ($("subTotalPreview")) {
-      $("subTotalPreview").textContent = money(bill.subtotal);
+      $("subTotalPreview").textContent = money(totals.subtotal);
     }
 
     if ($("discountAmountPreview")) {
       $("discountAmountPreview").textContent =
-        "ছাড়: " + money(bill.discount);
+        money(totals.discount);
     }
 
     if ($("vatAmountPreview")) {
-      $("vatAmountPreview").textContent =
-        "VAT: " + money(bill.vat);
+      $("vatAmountPreview").textContent = money(totals.vat);
     }
 
-    if (grandTotal) {
-      grandTotal.textContent = money(bill.total);
+    if ($("grandTotal")) {
+      $("grandTotal").textContent = money(totals.total);
     }
 
-    updatePaymentPreview();
+    if ($("profitPreview")) {
+      $("profitPreview").textContent = money(totals.profit);
+    }
+
+    updatePaymentPreview(totals.total);
   }
 
-  function updatePaymentPreview() {
-    if (!paymentType || !paidAmount) return;
+  function updatePaymentPreview(total) {
+    const type = $("paymentType")?.value || "cash";
+    const paidInput = $("paidAmount");
 
-    let payment = getPayment();
+    let paid = total;
 
-    if (paymentType.value === "cash") {
-      paidAmount.value = payment.paid.toFixed(2);
-      paidAmount.disabled = true;
-
-    } else if (paymentType.value === "due") {
-      paidAmount.value = "0";
-      paidAmount.disabled = true;
-
+    if (type === "due") {
+      paid = 0;
+      if (paidInput) paidInput.value = "0";
+    } else if (type === "partial") {
+      paid = Math.max(0, number(paidInput?.value));
     } else {
-      paidAmount.disabled = false;
+      if (paidInput) paidInput.value = total.toFixed(2);
     }
 
-    payment = getPayment();
+    paid = Math.min(total, paid);
+    const due = Math.max(0, total - paid);
 
     if ($("paidPreview")) {
-      $("paidPreview").textContent = money(payment.paid);
+      $("paidPreview").textContent = money(paid);
     }
 
     if ($("duePreview")) {
-      $("duePreview").textContent = money(payment.due);
+      $("duePreview").textContent = money(due);
     }
 
-    if ($("paidPercentPreview")) {
-      $("paidPercentPreview").textContent =
-        payment.paidPercent.toFixed(2) + "%";
+    const paidPercent = total > 0 ? paid / total * 100 : 0;
+    const duePercent = total > 0 ? due / total * 100 : 0;
+
+    if ($("paidPercent")) {
+      $("paidPercent").textContent = paidPercent.toFixed(1) + "%";
     }
 
-    if ($("duePercentPreview")) {
-      $("duePercentPreview").textContent =
-        payment.duePercent.toFixed(2) + "%";
+    if ($("duePercent")) {
+      $("duePercent").textContent = duePercent.toFixed(1) + "%";
     }
   }
 
-  /* =========================================================
-     FIFO DEDUCTION - MAIN STORE ONLY
-     No direct batch mutation is allowed here.
-  ========================================================= */
+  function addToCart() {
+    if (!dataReady || saleProcessing) return;
+
+    const productId = $("productSelect")?.value;
+    const qty = number($("saleQty")?.value);
+    const price = number($("salePrice")?.value);
+
+    if (!productId) {
+      showMessage("আগে পণ্য নির্বাচন করুন।", "error");
+      return;
+    }
+
+    if (!Number.isInteger(qty) || qty <= 0) {
+      showMessage("সঠিক পূর্ণসংখ্যা পরিমাণ দিন।", "error");
+      return;
+    }
+
+    if (!Number.isFinite(price) || price < 0) {
+      showMessage("বিক্রয় মূল্য সঠিক নয়।", "error");
+      return;
+    }
+
+    try {
+      const products = readProducts();
+      const product = getProductById(products, productId);
+
+      if (!product || !isActive(product)) {
+        throw new Error("পণ্যটি পাওয়া যায়নি বা নিষ্ক্রিয়।");
+      }
+
+      const stock = getMainStock(product);
+      const alreadyInCart = cart
+        .filter(item => item.productId === productId)
+        .reduce((sum, item) => sum + item.qty, 0);
+
+      if (alreadyInCart + qty > stock) {
+        throw new Error(
+          "প্রধান স্টকে পর্যাপ্ত পণ্য নেই। বর্তমান স্টক: " + stock
+        );
+      }
+
+      const existing = cart.find(
+        item => item.productId === productId
+      );
+
+      const itemCost = getPurchaseCost(product);
+
+      if (existing) {
+        existing.qty += qty;
+        existing.price = price;
+        existing.estimatedCost = itemCost;
+      } else {
+        cart.push({
+          productId,
+          name: product.name || "নাম নেই",
+          qty,
+          price,
+          estimatedCost: itemCost,
+          photo: product.photo || ""
+        });
+      }
+
+      renderCart();
+      showMessage("পণ্য কার্টে যোগ হয়েছে।", "success");
+
+      if ($("saleQty")) $("saleQty").value = "1";
+    } catch (error) {
+      showMessage(error.message, "error");
+    }
+  }
+
+  function createInvoiceId() {
+    return "SALE-" +
+      Date.now() + "-" +
+      Math.random().toString(36).slice(2, 8).toUpperCase();
+  }
+
+  function getPayment(total) {
+    const type = $("paymentType")?.value || "cash";
+    let paid;
+
+    if (type === "due") {
+      paid = 0;
+    } else if (type === "partial") {
+      paid = number($("paidAmount")?.value);
+
+      if (paid < 0 || paid > total) {
+        throw new Error("জমার টাকা মোট বিলের মধ্যে হতে হবে।");
+      }
+    } else {
+      paid = total;
+    }
+
+    return {
+      type,
+      paid,
+      due: Math.max(0, total - paid)
+    };
+  }
 
   function deductStock(products, items, invoiceId) {
     const core = requireCore();
     const allocations = [];
 
     for (const item of items) {
-      const product = products.find(
-        row => String(row.productId) === String(item.productId)
-      );
+      const product = getProductById(products, item.productId);
 
-      if (!product || !isActiveProduct(product)) {
-        throw new Error("সক্রিয় পণ্য পাওয়া যায়নি: " + item.name);
+      if (!product || !isActive(product)) {
+        throw new Error("বিক্রয়ের পণ্য পাওয়া যায়নি: " + item.name);
       }
 
-      const available = core.getStock(product, MAIN_STORE);
+      const available = getMainStock(product);
 
-      if (number(available) < number(item.qty)) {
+      if (available < item.qty) {
         throw new Error(
-          "প্রধান স্টোরে পর্যাপ্ত স্টক নেই: " + item.name
+          item.name + " এর প্রধান স্টকে পর্যাপ্ত পণ্য নেই।"
         );
       }
 
@@ -576,15 +553,25 @@
 
       if (!Array.isArray(result)) {
         throw new Error(
-          "FIFO স্টক কর্তন সম্পন্ন হয়েছে কি না যাচাই করা যায়নি: " +
-          item.name
+          "FIFO স্টক কর্তন ব্যর্থ হয়েছে: " + item.name
+        );
+      }
+
+      const allocatedQty = result.reduce(
+        (sum, allocation) => sum + number(allocation.qty),
+        0
+      );
+
+      if (allocatedQty !== item.qty) {
+        throw new Error(
+          "FIFO allocation পরিমাণ মিলছে না: " + item.name
         );
       }
 
       result.forEach(allocation => {
         allocations.push({
           ...allocation,
-          productId: product.productId,
+          productId: item.productId,
           store: MAIN_STORE
         });
       });
@@ -593,356 +580,236 @@
     return allocations;
   }
 
-  /* =========================================================
-     PROFIT CALCULATION
-  ========================================================= */
-
-  function calculateProfit(items, allocations, discount) {
-    const revenue = items.reduce(
-      (sum, item) => sum + item.qty * item.price,
-      0
-    );
-
-    const cost = allocations.reduce(
-      (sum, allocation) =>
-        sum + number(allocation.qty) * number(allocation.cost),
-      0
-    );
-
-    return revenue - number(discount) - cost;
-  }
-
-  /* =========================================================
-     CONFIRM SALE
-  ========================================================= */
-
   function confirmSale() {
-    if (saleProcessing) return;
+    if (!dataReady || saleProcessing) return;
 
     if (!cart.length) {
-      alert("কার্টে কোনো পণ্য নেই।");
-      return;
-    }
-
-    let bill;
-    let payment;
-
-    try {
-      requireCore();
-
-      bill = getBill();
-      payment = getPayment();
-
-      if (bill.total <= 0) {
-        alert("বিলের মোট মূল্য সঠিক নয়।");
-        return;
-      }
-
-      if (payment.paid > bill.total || payment.paid < 0) {
-        alert("পেমেন্টের পরিমাণ সঠিক নয়।");
-        return;
-      }
-
-      if (
-        paymentType.value === "partial" &&
-        payment.paid >= bill.total
-      ) {
-        alert(
-          "সম্পূর্ণ টাকা জমা হলে নগদ পেমেন্ট নির্বাচন করুন।"
-        );
-        return;
-      }
-
-      /* Recheck every product before confirmation. */
-      for (const item of cart) {
-        const product = getProduct(item.productId);
-
-        if (!product || !isActiveProduct(product)) {
-          throw new Error("পণ্যটি সক্রিয় নয়: " + item.name);
-        }
-
-        if (getStock(product) < item.qty) {
-          throw new Error(
-            "প্রধান স্টোরে পর্যাপ্ত স্টক নেই: " + item.name
-          );
-        }
-      }
-
-    } catch (error) {
-      alert("বিক্রয় যাচাই করা যায়নি: " + error.message);
-      return;
-    }
-
-    if (!confirm(
-      "বিল তৈরি করবেন?\n\n" +
-      "স্টোর: প্রধান স্টোর\n" +
-      "মোট: " + money(bill.total) +
-      "\nজমা: " + money(payment.paid) +
-      "\nবাকি: " + money(payment.due)
-    )) {
+      showMessage("কার্টে কোনো পণ্য নেই।", "error");
       return;
     }
 
     saleProcessing = true;
 
-    const oldProducts = localStorage.getItem(PRODUCT_KEY);
-    const oldSales = localStorage.getItem(SALES_KEY);
-
-    let products;
+    let oldProductsRaw = null;
+    let oldSalesRaw = null;
 
     try {
-      products = getProducts();
+      const core = requireCore();
 
-      const invoiceId =
-        "INV-" + Date.now() + "-" +
-        Math.random().toString(36).slice(2, 7);
+      oldProductsRaw = localStorage.getItem(PRODUCT_KEY);
+      oldSalesRaw = localStorage.getItem(SALES_KEY);
+
+      const products = readProducts();
+      const sales = readSales();
+
+      const totals = getCartTotals();
+      const payment = getPayment(totals.total);
+
+      if (totals.total < 0) {
+        throw new Error("বিলের মোট পরিমাণ সঠিক নয়।");
+      }
+
+      const invoiceId = createInvoiceId();
+
+      const items = cart.map(item => ({
+        productId: item.productId,
+        name: item.name,
+        qty: item.qty,
+        price: item.price,
+        lineTotal: item.qty * item.price,
+        estimatedCost: item.estimatedCost,
+        photo: item.photo || ""
+      }));
 
       const allocations = deductStock(
         products,
-        cart,
+        items,
         invoiceId
-      );
-
-      const profit = calculateProfit(
-        cart,
-        allocations,
-        bill.discount
       );
 
       const invoice = {
         id: invoiceId,
+        invoiceId,
         store: MAIN_STORE,
         storeName: "প্রধান স্টোর",
 
-        date: new Date().toLocaleString(),
+        date: new Date().toLocaleString("bn-BD"),
         createdAt: new Date().toISOString(),
 
-        customer: {
-          name: $("customerName")?.value.trim() || "",
-          phone: $("customerPhone")?.value.trim() || ""
-        },
+        customerName: $("customerName")?.value.trim() || "",
+        customerPhone: $("customerPhone")?.value.trim() || "",
 
-        items: cart.map(item => ({ ...item })),
+        items,
+        allocations,
 
-        subtotal: bill.subtotal,
-        discountPercent: bill.discountPercent,
-        discount: bill.discount,
-        vatPercent: bill.vatPercent,
-        vat: bill.vat,
+        subtotal: totals.subtotal,
+        discountPercent: totals.discountPercent,
+        discount: totals.discount,
+        vatPercent: totals.vatPercent,
+        vat: totals.vat,
+        total: totals.total,
 
-        total: bill.total,
+        paymentType: payment.type,
         paid: payment.paid,
         due: payment.due,
 
-        paidPercent: payment.paidPercent,
-        duePercent: payment.duePercent,
+        estimatedCost: totals.estimatedCost,
+        profit: totals.profit,
 
-        paymentType: paymentType.value,
-        allocations,
-        profit,
-
-        note: $("saleNote")?.value || "",
-        cancelled: false
+        note: $("saleNote")?.value.trim() || "",
+        status: "completed"
       };
 
-      const sales = getSales();
-      sales.unshift(invoice);
+      core.saveProducts(products);
 
-      /* Save stock first, then invoice. */
-      saveProducts(products);
-      saveSales(sales);
+      const verifiedProducts = readProducts();
 
-      /* Read-after-write verification. */
-      const savedSales = getSales();
+      for (const item of items) {
+        const before = getProductById(products, item.productId);
+        const after = getProductById(
+          verifiedProducts,
+          item.productId
+        );
 
-      const savedInvoice = savedSales.find(
-        row => String(row.id) === String(invoice.id)
-      );
+        if (!before || !after) {
+          throw new Error("সংরক্ষিত পণ্যের তথ্য যাচাই ব্যর্থ।");
+        }
 
-      if (!savedInvoice) {
-        throw new Error("বিল সংরক্ষণ যাচাই করা যায়নি।");
-      }
+        const expected = getMainStock(before);
+        const actual = getMainStock(after);
 
-      for (const item of invoice.items) {
-        const savedProduct = getProduct(item.productId);
-
-        if (!savedProduct) {
+        if (expected !== actual) {
           throw new Error(
-            "সংরক্ষিত পণ্য যাচাই করা যায়নি: " + item.name
+            "স্টক সংরক্ষণ যাচাই ব্যর্থ: " + item.name
           );
         }
       }
 
-      cart = [];
+      sales.push(invoice);
+      saveSales(sales);
 
-      if ($("customerName")) $("customerName").value = "";
-      if ($("customerPhone")) $("customerPhone").value = "";
-      if ($("saleNote")) $("saleNote").value = "";
+      const verifiedSales = readSales();
 
-      if ($("discountPercent")) $("discountPercent").value = "0";
-      if ($("vatPercent")) $("vatPercent").value = "0";
-
-      if (paymentType) paymentType.value = "cash";
-
-      if (paidAmount) {
-        paidAmount.value = "";
-        paidAmount.disabled = true;
+      if (!verifiedSales.some(s => s.id === invoiceId)) {
+        throw new Error("ইনভয়েস সংরক্ষণ যাচাই ব্যর্থ।");
       }
 
-      if (saleQty) saleQty.value = "1";
-
-      renderProductOptions();
+      cart = [];
       renderCart();
+      renderProductOptions();
       renderSalesHistory();
-      showSelectedProduct();
-      updateBill();
 
-      alert(
-        "বিল তৈরি হয়েছে।\n" +
-        "স্টোর: প্রধান স্টোর\n" +
-        "বিল নম্বর: " + invoice.id
+      showMessage(
+        "বিক্রয় সফলভাবে সংরক্ষিত হয়েছে। ইনভয়েস: " + invoiceId,
+        "success"
       );
 
     } catch (error) {
-      /*
-       * Best-effort rollback.
-       * LocalStorage does not provide multi-key atomic transactions.
-       */
+      let rollbackOK = true;
+
       try {
-        if (oldProducts === null) {
+        if (oldProductsRaw === null) {
           localStorage.removeItem(PRODUCT_KEY);
         } else {
-          localStorage.setItem(PRODUCT_KEY, oldProducts);
+          localStorage.setItem(PRODUCT_KEY, oldProductsRaw);
         }
 
-        if (oldSales === null) {
+        if (oldSalesRaw === null) {
           localStorage.removeItem(SALES_KEY);
         } else {
-          localStorage.setItem(SALES_KEY, oldSales);
+          localStorage.setItem(SALES_KEY, oldSalesRaw);
         }
-
-      } catch (rollbackError) {
-        console.error("Sales rollback error:", rollbackError);
-
-        alert(
-          "গুরুত্বপূর্ণ: সংরক্ষণে সমস্যা হয়েছে এবং " +
-          "আগের তথ্য ফেরানো নিশ্চিত করা যায়নি। " +
-          "একই বিক্রয় আবার করবেন না। আগে স্টক ও বিল যাচাই করুন।"
-        );
-
-        saleProcessing = false;
-        return;
+      } catch {
+        rollbackOK = false;
       }
 
-      alert("বিল তৈরি করা যায়নি: " + error.message);
-
-      renderProductOptions();
-      renderCart();
-      renderSalesHistory();
+      showMessage(
+        error.message +
+        (rollbackOK
+          ? " আগের LocalStorage তথ্য পুনঃস্থাপনের চেষ্টা করা হয়েছে।"
+          : " সতর্কতা: তথ্য পুনঃস্থাপন নিশ্চিত করা যায়নি। পুনরায় বিক্রয় করবেন না; আগে তথ্য পরীক্ষা করুন।"),
+        "error"
+      );
 
     } finally {
       saleProcessing = false;
     }
   }
 
-  /* =========================================================
-     CANCEL SALE - RESTORE ORIGINAL MAIN STORE BATCHES
-  ========================================================= */
-
   function cancelSale(invoiceId) {
-    if (cancelProcessing) return;
+    if (cancelProcessing || !invoiceId) return;
 
     if (!confirm(
-      "এই বিল বাতিল করবেন?\n" +
-      "স্টক মূল ব্যাচে ফেরত দেওয়া হবে।"
-    )) {
-      return;
-    }
+      "এই বিক্রয় বাতিল করবেন? স্টক মূল ব্যাচে ফেরত দেওয়ার চেষ্টা করা হবে।"
+    )) return;
 
     cancelProcessing = true;
 
-    const oldProducts = localStorage.getItem(PRODUCT_KEY);
-    const oldSales = localStorage.getItem(SALES_KEY);
+    let oldProductsRaw = null;
+    let oldSalesRaw = null;
 
     try {
       const core = requireCore();
-      const products = getProducts();
-      const sales = getSales();
+
+      oldProductsRaw = localStorage.getItem(PRODUCT_KEY);
+      oldSalesRaw = localStorage.getItem(SALES_KEY);
+
+      const products = readProducts();
+      const sales = readSales();
 
       const invoice = sales.find(
-        sale => String(sale.id) === String(invoiceId)
+        s => String(s.id) === String(invoiceId)
       );
 
-      if (!invoice || invoice.cancelled) {
-        throw new Error(
-          "বিলটি পাওয়া যায়নি অথবা আগেই বাতিল হয়েছে।"
-        );
+      if (!invoice) {
+        throw new Error("ইনভয়েস পাওয়া যায়নি।");
+      }
+
+      if (invoice.status === "cancelled") {
+        throw new Error("এই বিক্রয় আগেই বাতিল করা হয়েছে।");
       }
 
       if (invoice.store && invoice.store !== MAIN_STORE) {
         throw new Error(
-          "এই বিল প্রধান স্টোরের নয়। স্বয়ংক্রিয়ভাবে বাতিল করা যাবে না।"
+          "এই ইনভয়েস প্রধান স্টোরের নয়; স্বয়ংক্রিয়ভাবে বাতিল করা যাবে না।"
         );
       }
 
-      if (
-        !Array.isArray(invoice.allocations) ||
-        !invoice.allocations.length
-      ) {
+      if (!Array.isArray(invoice.allocations) ||
+          invoice.allocations.length === 0) {
         throw new Error(
-          "বিলে মূল FIFO ব্যাচের বরাদ্দ নেই। নিরাপদে স্টক ফেরত দেওয়া সম্ভব নয়।"
+          "এই ইনভয়েসে নির্ভরযোগ্য FIFO allocation নেই। স্বয়ংক্রিয়ভাবে স্টক ফেরত দেওয়া নিরাপদ নয়।"
         );
       }
 
-      /*
-       * Old invoices without explicit store metadata are accepted
-       * only when their allocations identify the main store or
-       * contain no conflicting store.
-       */
       const grouped = new Map();
 
-      for (const allocation of invoice.allocations) {
-        if (
-          allocation.store &&
-          allocation.store !== MAIN_STORE
-        ) {
+      invoice.allocations.forEach(allocation => {
+        const store = allocation.store || MAIN_STORE;
+
+        if (store !== MAIN_STORE) {
           throw new Error(
-            "বিলে অন্য স্টোরের ব্যাচ পাওয়া গেছে।"
+            "ইনভয়েসে প্রধান স্টরের বাইরের allocation পাওয়া গেছে।"
           );
         }
 
-        const productId = String(allocation.productId || "");
-
-        if (!productId) {
-          throw new Error("বিলের একটি ব্যাচে Product ID নেই।");
+        if (!allocation.productId) {
+          throw new Error("Allocation-এ Product ID নেই।");
         }
 
-        if (
-          number(allocation.qty) <= 0 ||
-          !allocation.batchId
-        ) {
-          throw new Error("বিলের FIFO ব্যাচ তথ্য অসম্পূর্ণ।");
+        if (!grouped.has(allocation.productId)) {
+          grouped.set(allocation.productId, []);
         }
 
-        if (!grouped.has(productId)) {
-          grouped.set(productId, []);
-        }
+        grouped.get(allocation.productId).push(allocation);
+      });
 
-        grouped.get(productId).push(allocation);
-      }
-
-      /*
-       * Restore each product separately.
-       * Restore ID is unique per invoice and product.
-       */
       for (const [productId, allocations] of grouped.entries()) {
-        const product = products.find(
-          row => String(row.productId) === productId
-        );
+        const product = getProductById(products, productId);
 
         if (!product) {
           throw new Error(
-            "স্টক ফেরতের পণ্য পাওয়া যায়নি: " + productId
+            "স্টক ফেরত দেওয়ার পণ্য পাওয়া যায়নি: " + productId
           );
         }
 
@@ -959,253 +826,231 @@
 
         if (result === false) {
           throw new Error(
-            "স্টক ফেরত দেওয়া যায়নি: " + productId
+            "মূল ব্যাচে স্টক ফেরত দেওয়া যায়নি: " + productId
           );
         }
       }
 
-      invoice.cancelled = true;
-      invoice.cancelledAt = new Date().toISOString();
-      invoice.cancellationStore = MAIN_STORE;
+      core.saveProducts(products);
 
-      saveProducts(products);
+      const verifiedProducts = readProducts();
+
+      for (const [productId] of grouped.entries()) {
+        const product = getProductById(verifiedProducts, productId);
+
+        if (!product) {
+          throw new Error(
+            "স্টক ফেরত দেওয়ার পর পণ্য যাচাই ব্যর্থ।"
+          );
+        }
+      }
+
+      invoice.status = "cancelled";
+      invoice.cancelledAt = new Date().toISOString();
+
       saveSales(sales);
 
-      /* Verify cancellation status. */
-      const verifiedInvoice = getSales().find(
-        row => String(row.id) === String(invoice.id)
+      const verifiedSales = readSales();
+      const verifiedInvoice = verifiedSales.find(
+        s => String(s.id) === String(invoiceId)
       );
 
-      if (!verifiedInvoice || verifiedInvoice.cancelled !== true) {
-        throw new Error("বিল বাতিলের তথ্য যাচাই করা যায়নি।");
+      if (!verifiedInvoice || verifiedInvoice.status !== "cancelled") {
+        throw new Error("বাতিলের তথ্য সংরক্ষণ যাচাই ব্যর্থ।");
       }
 
       renderProductOptions();
       renderSalesHistory();
-      showSelectedProduct();
 
-      alert(
-        "বিল বাতিল হয়েছে।\n" +
-        "স্টক প্রধান স্টোরে ফেরত দেওয়া হয়েছে।"
+      showMessage(
+        "বিক্রয় বাতিল হয়েছে এবং মূল ব্যাচে স্টক ফেরত দেওয়ার প্রক্রিয়া সম্পন্ন হয়েছে।",
+        "success"
       );
 
     } catch (error) {
+      let rollbackOK = true;
+
       try {
-        if (oldProducts === null) {
+        if (oldProductsRaw === null) {
           localStorage.removeItem(PRODUCT_KEY);
         } else {
-          localStorage.setItem(PRODUCT_KEY, oldProducts);
+          localStorage.setItem(PRODUCT_KEY, oldProductsRaw);
         }
 
-        if (oldSales === null) {
+        if (oldSalesRaw === null) {
           localStorage.removeItem(SALES_KEY);
         } else {
-          localStorage.setItem(SALES_KEY, oldSales);
+          localStorage.setItem(SALES_KEY, oldSalesRaw);
         }
-
-      } catch (rollbackError) {
-        console.error("Cancellation rollback error:", rollbackError);
-
-        alert(
-          "গুরুত্বপূর্ণ: বাতিল প্রক্রিয়ায় সমস্যা হয়েছে। " +
-          "একই বিল আবার বাতিল করবেন না। আগে স্টক ও বিল যাচাই করুন।"
-        );
-
-        return;
+      } catch {
+        rollbackOK = false;
       }
 
-      alert("বিল বাতিল করা যায়নি: " + error.message);
+      showMessage(
+        error.message +
+        (rollbackOK
+          ? " আগের তথ্য পুনঃস্থাপনের চেষ্টা করা হয়েছে।"
+          : " সতর্কতা: পুনঃস্থাপন নিশ্চিত নয়। আবার বাতিল করার আগে তথ্য পরীক্ষা করুন।"),
+        "error"
+      );
 
     } finally {
       cancelProcessing = false;
     }
   }
 
-  /* =========================================================
-     SALES HISTORY
-  ========================================================= */
-
   function renderSalesHistory() {
-    const history = $("salesHistory");
-    if (!history) return;
+    const container = $("salesHistory");
+    if (!container) return;
 
-    const sales = getSales();
+    let sales;
 
-    if (!sales.length) {
-      history.innerHTML =
-        '<p class="empty">এখনো কোনো বিক্রয় নেই।</p>';
+    try {
+      sales = readSales();
+    } catch (error) {
+      container.textContent = error.message;
+      showMessage(error.message, "error");
       return;
     }
 
-    history.innerHTML = sales.map(invoice => `
-      <div class="sale-history-item" style="
-        border:1px solid #d8e2ef;
-        border-radius:9px;
-        padding:12px;
-        margin-bottom:10px;
-      ">
+    container.innerHTML = "";
 
-        <strong>বিল: ${escapeHTML(invoice.id)}</strong>
+    if (!sales.length) {
+      container.textContent = "এখনো কোনো বিক্রয় নেই।";
+      return;
+    }
 
-        <p>${escapeHTML(invoice.date || "")}</p>
+    [...sales].reverse().forEach(invoice => {
+      const card = document.createElement("div");
+      card.className = "sales-history-item";
+      card.style.cssText =
+        "padding:10px;margin:8px 0;border:1px solid #ddd;" +
+        "border-radius:8px;";
 
-        <p>স্টোর: প্রধান স্টোর</p>
+      const heading = document.createElement("strong");
+      heading.textContent =
+        (invoice.invoiceId || invoice.id || "ইনভয়েস") +
+        " — " + (invoice.date || "");
 
-        <p>
-          ক্রেতা:
-          ${escapeHTML(invoice.customer?.name || "সাধারণ ক্রেতা")}
-        </p>
+      const details = document.createElement("div");
+      details.textContent =
+        "মোট: " + money(invoice.total) +
+        " | জমা: " + money(invoice.paid) +
+        " | বাকি: " + money(invoice.due) +
+        " | স্টোর: প্রধান স্টোর";
 
-        <p>মোট: ${money(invoice.total)}</p>
-        <p>জমা: ${money(invoice.paid)}</p>
-        <p>বাকি: ${money(invoice.due)}</p>
+      const status = document.createElement("div");
+      status.textContent =
+        invoice.status === "cancelled"
+          ? "অবস্থা: বাতিল"
+          : "অবস্থা: সম্পন্ন";
 
-        <p>
-          অবস্থা:
-          <strong>
-            ${invoice.cancelled ? "বাতিল" : "সম্পন্ন"}
-          </strong>
-        </p>
+      card.append(heading, details, status);
 
-        ${!invoice.cancelled ? `
-          <button type="button"
-            data-cancel="${escapeHTML(invoice.id)}">
-            বিল বাতিল
-          </button>
-        ` : ""}
+      if (invoice.status !== "cancelled") {
+        const cancelButton = document.createElement("button");
+        cancelButton.type = "button";
+        cancelButton.textContent = "বিক্রয় বাতিল";
+        cancelButton.style.marginTop = "8px";
 
-      </div>
-    `).join("");
+        cancelButton.addEventListener("click", () => {
+          cancelSale(invoice.id);
+        });
 
-    history.querySelectorAll("[data-cancel]").forEach(button => {
-      button.addEventListener("click", () => {
-        cancelSale(button.dataset.cancel);
-      });
+        card.appendChild(cancelButton);
+      }
+
+      container.appendChild(card);
     });
   }
 
-  /* =========================================================
-     TABS
-  ========================================================= */
-
-  function setupTabs() {
-    const storageTab = $("storageSaleTab");
-    const deliveryTab = $("deliveryTab");
-    const storageSection = $("storageSaleSection");
-    const deliverySection = $("deliverySection");
-
-    if (storageTab && storageSection && deliverySection) {
-      storageTab.addEventListener("click", () => {
-        storageSection.hidden = false;
-        deliverySection.hidden = true;
-      });
-    }
-
-    if (deliveryTab && storageSection && deliverySection) {
-      deliveryTab.addEventListener("click", () => {
-        storageSection.hidden = true;
-        deliverySection.hidden = false;
-      });
-    }
-  }
-
-  /* =========================================================
-     EVENTS
-  ========================================================= */
-
-  if (productSelect) {
-    productSelect.addEventListener("change", showSelectedProduct);
-  }
-
-  if ($("addToCartBtn")) {
-    $("addToCartBtn").addEventListener("click", addToCart);
-  }
-
-  if ($("confirmSaleBtn")) {
-    $("confirmSaleBtn").addEventListener("click", confirmSale);
-  }
-
-  ["discountPercent", "vatPercent"].forEach(id => {
-    if ($(id)) {
-      $(id).addEventListener("input", updateBill);
-    }
-  });
-
-  if (paymentType) {
-    paymentType.addEventListener("change", updatePaymentPreview);
-  }
-
-  if (paidAmount) {
-    paidAmount.addEventListener("input", updatePaymentPreview);
-  }
-
-  /* =========================================================
-     START
-  ========================================================= */
-
-  function start() {
-    if (paidAmount) {
-      paidAmount.disabled = true;
-    }
-
-    setupTabs();
-
+  function refresh() {
     try {
       requireCore();
-      renderProductOptions();
-    } catch (error) {
-      console.error("CASH MANAGER Sales:", error);
+      readProducts();
+      readSales();
 
-      if (productSelect) {
-        productSelect.innerHTML =
-          '<option value="">স্টক Core প্রস্তুত নয়</option>';
-      }
-    }
-
-    renderCart();
-    renderSalesHistory();
-    updateBill();
-  }
-
-  start();
-
-  /* =========================================================
-     PUBLIC API - OTHER MODULES
-  ========================================================= */
-
-  window.CMSales = {
-    getCart: () => cart.map(item => ({ ...item })),
-
-    addProduct: productId => {
-      try {
-        const product = getProduct(productId);
-
-        if (!product || !isActiveProduct(product)) {
-          return false;
-        }
-
-        if (!productSelect) return false;
-
-        productSelect.value = product.productId;
-
-        showSelectedProduct();
-
-        return addToCart();
-
-      } catch (error) {
-        console.error("CMSales.addProduct:", error);
-        return false;
-      }
-    },
-
-    refresh: () => {
+      dataReady = true;
       renderProductOptions();
       renderCart();
       renderSalesHistory();
-      showSelectedProduct();
+
+    } catch (error) {
+      dataReady = false;
+      showMessage(error.message, "error");
+    }
+  }
+
+  function bindEvents() {
+    $("productSelect")?.addEventListener(
+      "change",
+      updateSelectedProductInfo
+    );
+
+    $("addToCartBtn")?.addEventListener(
+      "click",
+      addToCart
+    );
+
+    $("confirmSaleBtn")?.addEventListener(
+      "click",
+      confirmSale
+    );
+
+    [
+      "discountPercent",
+      "vatPercent",
+      "paidAmount",
+      "paymentType"
+    ].forEach(id => {
+      $(id)?.addEventListener("input", updateTotals);
+      $(id)?.addEventListener("change", updateTotals);
+    });
+  }
+
+  window.CMSales = {
+    getCart() {
+      return cart.map(item => ({ ...item }));
     },
 
-    getStore: () => MAIN_STORE
+    addProduct(productId) {
+      const select = $("productSelect");
+
+      if (!select) {
+        showMessage("পণ্য নির্বাচন ব্যবস্থা পাওয়া যায়নি।", "error");
+        return false;
+      }
+
+      select.value = String(productId);
+      updateSelectedProductInfo();
+
+      const qtyInput = $("saleQty");
+      if (qtyInput && !qtyInput.value) {
+        qtyInput.value = "1";
+      }
+
+      addToCart();
+      return true;
+    },
+
+    refresh,
+
+    getStore() {
+      return MAIN_STORE;
+    }
   };
+
+  function init() {
+    bindEvents();
+    refresh();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, {
+      once: true
+    });
+  } else {
+    init();
+  }
 
 })();
