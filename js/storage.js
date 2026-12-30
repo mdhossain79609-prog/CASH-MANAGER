@@ -167,7 +167,33 @@
   function getCore() {
     return window.CMStockCore || null;
   }
+   
+/* =========================================
+   STORAGE TRANSFER SAFETY LOCK
+========================================= */
 
+const CM_TRANSFER_LOCK_KEY = "cm_storage_transfer_safety_lock";
+
+function CMIsTransferLocked() {
+  return localStorage.getItem(CM_TRANSFER_LOCK_KEY) === "1";
+}
+
+function CMLockStorageTransfer(reason) {
+  try {
+    localStorage.setItem(CM_TRANSFER_LOCK_KEY, "1");
+
+    if (localStorage.getItem(CM_TRANSFER_LOCK_KEY) !== "1") {
+      throw new Error("Transfer Lock সংরক্ষণ ব্যর্থ।");
+    }
+
+    console.error("STORAGE TRANSFER LOCKED:", reason);
+    return true;
+
+  } catch (error) {
+    console.error("জরুরি Transfer Lock ব্যর্থ:", error);
+    return false;
+  }
+}
   function requireCore() {
     const core = getCore();
 
@@ -2539,6 +2565,13 @@ function renderAll() {
      ======================================================= */
 
   function CMPreviewStorageTransfer(destination) {
+     if (CMIsTransferLocked()) {
+  alert(
+    "নিরাপত্তার কারণে ট্রান্সফার বন্ধ আছে। " +
+    "আগের ট্রান্সফারের ডেটা যাচাই না করা পর্যন্ত নতুন ট্রান্সফার করা যাবে না।"
+  );
+  return;
+}
     if (state.transferBusy) {
       alert("একটি ট্রান্সফার প্রক্রিয়া চলছে।");
       return;
@@ -2790,6 +2823,13 @@ function renderAll() {
 
   
 function CMConfirmStorageTransfer() {
+   if (CMIsTransferLocked()) {
+  alert(
+    "নিরাপত্তার কারণে নতুন ট্রান্সফার বন্ধ আছে। " +
+    "আগের ট্রান্সফারের ডেটা যাচাই প্রয়োজন।"
+  );
+  return;
+}
   const preview = state.transferPreview;
 
   if (!preview || state.transferBusy) {
@@ -3099,15 +3139,21 @@ function CMConfirmStorageTransfer() {
           "\nআগের Product ও Transfer ডেটা পুনরুদ্ধার যাচাই হয়েছে।";
 
       } catch (rollbackError) {
-        console.error(
-          "Transfer rollback failed:",
-          rollbackError
-        );
+  console.error(
+    "Transfer rollback failed:",
+    rollbackError
+  );
 
-        errorMessage +=
-          "\nসতর্কতা: আগের ডেটা পুনরুদ্ধার সম্পূর্ণ যাচাই করা যায়নি।" +
-          "\nআর কোনো ট্রান্সফার করবেন না। আগে ডেটা পরীক্ষা করুন।";
-      }
+  CMLockStorageTransfer(
+    "Transfer transaction rollback verification failed"
+  );
+
+  rollbackVerified = false;
+
+  errorMessage +=
+    "\nসতর্কতা: আগের ডেটা পুনরুদ্ধার সম্পূর্ণ যাচাই করা যায়নি।" +
+    "\nআর কোনো ট্রান্সফার করবেন না। আগে ডেটা পরীক্ষা করুন।";
+}
     }
 
     alert(errorMessage);
