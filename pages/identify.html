@@ -4,13 +4,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
   <title>পণ্য শনাক্তকরণ - CASH MANAGER</title>
   <link rel="stylesheet" href="../css/identify.css">
 </head>
 <body>
 
 <header class="topbar">
-  <a class="back" href="../index.html">←</a>
+  <a class="back" href="../index.html" aria-label="হোমে ফিরে যান">←</a>
   <div>
     <h1>CASH MANAGER</h1>
     <p>পণ্য শনাক্তকরণ</p>
@@ -25,24 +26,21 @@
   </section>
 
   <section class="tools-grid">
-    <button data-action="camera">📷 ছবি তুলে শনাক্ত</button>
-    <button data-action="barcode">▥ বারকোড স্ক্যান</button>
-    <button data-action="qr">▦ QR কোড স্ক্যান</button>
-    <button data-action="search">🔍 পণ্যের নাম দিয়ে খুঁজুন</button>
-    <button data-action="product-id">🆔 Product ID</button>
-    <button data-action="list">📦 পণ্যের তালিকা</button>
-    <button data-action="register">➕ নতুন পণ্য নিবন্ধন</button>
-    <button data-action="details">📋 পণ্যের বিস্তারিত</button>
-    <button data-action="confirm">✓ পণ্য নিশ্চিত করুন</button>
-    <button data-action="history">🕘 শনাক্তকরণ ইতিহাস</button>
+    <button type="button" data-action="camera">📷 ছবি তুলে শনাক্ত</button>
+    <button type="button" data-action="barcode">▥ বারকোড স্ক্যান</button>
+    <button type="button" data-action="qr">▦ QR কোড স্ক্যান</button>
+    <button type="button" data-action="search">🔍 পণ্যের নাম দিয়ে খুঁজুন</button>
+    <button type="button" data-action="product-id">🆔 Product ID</button>
+    <button type="button" data-action="list">📦 পণ্যের তালিকা</button>
+    <button type="button" data-action="register">➕ নতুন পণ্য নিবন্ধন</button>
+    <button type="button" data-action="details">📋 পণ্যের বিস্তারিত</button>
+    <button type="button" data-action="confirm">✓ পণ্য নিশ্চিত করুন</button>
+    <button type="button" data-action="history">🕘 শনাক্তকরণ ইতিহাস</button>
   </section>
 
-<button
-  id="updateOldAIButton"
-  type="button"
-  onclick="CMUpdateOldProductAI()">
-  পুরোনো পণ্যের AI তথ্য তৈরি
-</button>
+  <button id="updateOldAIButton" type="button">
+    পুরোনো পণ্যের AI তথ্য তৈরি
+  </button>
 
   <div id="message" class="message" hidden></div>
 
@@ -53,51 +51,60 @@
 
     <div class="modal-heading">
       <h2>পণ্যের ছবি তুলুন</h2>
-      <button id="closeCamera" class="close-btn">✕</button>
+      <button id="closeCamera" class="close-btn" type="button">✕</button>
     </div>
 
-<video id="cameraVideo" autoplay playsinline></video>
+    <video id="cameraVideo" autoplay playsinline></video>
 
-<div id="photoPreviewBox" class="photo-preview-box" hidden>
-  <p class="preview-title">নির্বাচিত পণ্যের ছবি</p>
-  <img
-    id="capturedImage"
-    class="captured-preview"
-    alt="তোলা পণ্যের ছবি"
-  >
-</div>
+    <div id="photoPreviewBox" class="photo-preview-box" hidden>
+      <p class="preview-title">নির্বাচিত পণ্যের ছবি</p>
+      <img
+        id="capturedImage"
+        class="captured-preview"
+        alt="তোলা পণ্যের ছবি"
+      >
+    </div>
 
     <div class="camera-actions">
-      <button id="captureBtn" class="action-btn">ছবি তুলুন</button>
-      <button id="retakeBtn" class="action-btn secondary" hidden>আবার তুলুন</button>
-      <button id="stopCamera" class="action-btn secondary">ক্যামেরা বন্ধ</button>
+      <button id="captureBtn" class="action-btn" type="button">
+        ছবি তুলুন
+      </button>
+
+      <button id="retakeBtn" class="action-btn secondary"
+        type="button" hidden>
+        আবার তুলুন
+      </button>
+
+      <button id="stopCamera" class="action-btn secondary"
+        type="button">
+        ক্যামেরা বন্ধ
+      </button>
     </div>
 
-<div class="camera-status-box">
-  <p id="cameraMessage">
-    ক্যামেরা চালু করতে অনুমতি দিন।
-  </p>
+    <div class="camera-status-box">
+      <p id="cameraMessage">
+        ক্যামেরা চালু করতে অনুমতি দিন।
+      </p>
 
-  <progress
-    id="backgroundProgress"
-    value="0"
-    max="100"
-    hidden>
-  </progress>
-</div>
+      <progress
+        id="backgroundProgress"
+        value="0"
+        max="100"
+        hidden>
+      </progress>
+    </div>
 
-    <!-- পণ্যের তথ্য লেখার ফর্ম -->
     <section id="productFormPanel" hidden>
       <h2>পণ্যের তথ্য লিখুন</h2>
       <p>নিচের তথ্যগুলো দোকানদার নিজে পূরণ করবেন।</p>
 
       <form id="productForm">
 
-        <label>পণ্যের নাম *</label>
+        <label for="productName">পণ্যের নাম *</label>
         <input id="productName" type="text"
           placeholder="পণ্যের নাম লিখুন" required>
 
-        <label>পণ্যের ক্যাটাগরি *</label>
+        <label for="productCategory">পণ্যের ক্যাটাগরি *</label>
         <select id="productCategory" required>
           <option value="">ক্যাটাগরি নির্বাচন করুন</option>
           <option>মুদি</option>
@@ -108,8 +115,8 @@
           <option>স্টেশনারি</option>
           <option>অন্যান্য</option>
         </select>
-        
-        <label>পণ্যের একক *</label>
+
+        <label for="productUnit">পণ্যের একক *</label>
         <select id="productUnit" required>
           <option value="">একক নির্বাচন করুন</option>
           <option>পিস</option>
@@ -122,47 +129,44 @@
           <option>ডজন</option>
           <option>অন্যান্য</option>
         </select>
-        
-<label>নিবন্ধনের পর কোন স্টোরে রাখবেন? *</label>
-<select id="productStore" required>
-  <option value="">স্টোর নির্বাচন করুন</option>
-  <option value="main">মেইন স্টোর</option>
-  <option value="reserved">সংরক্ষিত স্টোর</option>
-</select>
 
-       <label>কোম্পানির নাম</label>
+        <label for="productStore">নিবন্ধনের পর কোন স্টোরে রাখবেন? *</label>
+        <select id="productStore" required>
+          <option value="">স্টোর নির্বাচন করুন</option>
+          <option value="main">প্রধান স্টোর</option>
+          <option value="reserved">সংরক্ষিত স্টোর</option>
+        </select>
+
+        <label for="companyName">কোম্পানির নাম</label>
         <input id="companyName" type="text"
           placeholder="কোম্পানির নাম">
 
-        <label>ব্র্যান্ডের নাম</label>
+        <label for="brandName">ব্র্যান্ডের নাম</label>
         <input id="brandName" type="text"
           placeholder="ব্র্যান্ডের নাম">
 
-        <label>ওজন / প্যাকেটের পরিমাণ</label>
+        <label for="productWeight">ওজন / প্যাকেটের পরিমাণ</label>
         <input id="productWeight" type="text"
           placeholder="যেমন: ১ কেজি / ৫০০ গ্রাম">
 
-        <label>দোকানের নিজস্ব সিরিয়াল নম্বর</label>
-        <input id="shopSerial" type="text"
-          placeholder="ঐচ্ছিক">
+        <label for="shopSerial">দোকানের নিজস্ব সিরিয়াল নম্বর</label>
+        <input id="shopSerial" type="text" placeholder="ঐচ্ছিক">
 
-        <label>কোম্পানির পণ্য কোড</label>
-        <input id="companyCode" type="text"
-          placeholder="ঐচ্ছিক">
+        <label for="companyCode">কোম্পানির পণ্য কোড</label>
+        <input id="companyCode" type="text" placeholder="ঐচ্ছিক">
 
-        <label>বারকোড নম্বর</label>
-        <input id="barcodeNumber" type="text"
-          placeholder="ঐচ্ছিক">
+        <label for="barcodeNumber">বারকোড নম্বর</label>
+        <input id="barcodeNumber" type="text" placeholder="ঐচ্ছিক">
 
-        <label>ক্রয় মূল্য</label>
+        <label for="purchasePrice">ক্রয় মূল্য</label>
         <input id="purchasePrice" type="number"
           min="0" step="0.01" placeholder="টাকা">
 
-        <label>বিক্রয় মূল্য</label>
+        <label for="salePrice">বিক্রয় মূল্য</label>
         <input id="salePrice" type="number"
           min="0" step="0.01" placeholder="টাকা">
 
-        <label>পণ্যের বিবরণ</label>
+        <label for="productDescription">পণ্যের বিবরণ</label>
         <textarea id="productDescription"
           placeholder="পণ্যের অতিরিক্ত তথ্য লিখুন"></textarea>
 
@@ -175,17 +179,21 @@
 
   </div>
 </div>
-  
-<!-- TensorFlow AI Library -->
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 
-<!-- MobileNet AI Model -->
-<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+<!-- Stock Core প্রথমে লোড হবে -->
+<script src="../js/stock-core.js"></script>
 
+<!-- Camera module -->
 <script src="../js/camera.js"></script>
+
+<!-- Shared AI module: CMImageAI -->
+<script src="../js/sales-scan-ai.js"></script>
+
+<!-- Background removal module -->
 <script src="../js/background-remover.js"></script>
+
+<!-- Product identification -->
 <script src="../js/identify.js"></script>
 
 </body>
 </html>
-
