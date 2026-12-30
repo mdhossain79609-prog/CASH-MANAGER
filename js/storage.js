@@ -895,27 +895,38 @@ case "reservedStock":
       case "stockValue":
         return getStockValue(product, store);
 
-      case "salesValue":
-        return getStock(product, store) *
-          getSalePrice(product);
+      case "salesValue": {
+  const stock = getVerifiedStockValue(product, store);
 
-      case "profit": {
-        const stock = getStock(product, store);
-        const average = getAverageCost(product, store);
-        const sale = getSalePrice(product);
+  if (stock === null) return "যাচাই হয়নি";
 
-        return stock * (sale - average);
-      }
+  return stock * getSalePrice(product);
+}
+
+case "profit": {
+  const stock = getVerifiedStockValue(product, store);
+
+  if (stock === null) return "যাচাই হয়নি";
+
+  const average = getAverageCost(product, store);
+  const sale = getSalePrice(product);
+
+  return stock * (sale - average);
+}
 
       case "margin": {
-        const sale = getSalePrice(product);
+  const stock = getVerifiedStockValue(product, store);
 
-        if (sale <= 0) return 0;
+  if (stock === null) return "যাচাই হয়নি";
 
-        const average = getAverageCost(product, store);
+  const sale = getSalePrice(product);
 
-        return ((sale - average) / sale) * 100;
-      }
+  if (sale <= 0) return 0;
+
+  const average = getAverageCost(product, store);
+
+  return ((sale - average) / sale) * 100;
+}
 
       default:
         return "";
