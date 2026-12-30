@@ -5,28 +5,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#073477">
+
   <title>স্টোরেজ - CASH MANAGER</title>
+
   <link rel="stylesheet" href="../css/products.css">
 
   <style>
-    .topbar{
-      display:flex;
-      align-items:center;
-      gap:14px;
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
-    .back{
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      width:42px;
-      height:42px;
-      flex-shrink:0;
-      border-radius:10px;
-      background:#e8f1ff;
-      color:#073477;
-      text-decoration:none;
-      font-size:25px;
-      font-weight:800;
+
+    .back {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      border-radius: 10px;
+      background: #e8f1ff;
+      color: #073477;
+      text-decoration: none;
+      font-size: 25px;
+      font-weight: 800;
     }
   </style>
 </head>
@@ -34,7 +37,8 @@
 <body>
 
 <header class="topbar">
-  <a href="../index.html" class="back"
+  <a href="../index.html"
+     class="back"
      aria-label="হোম পেজে ফিরে যান">←</a>
 
   <div>
@@ -68,8 +72,10 @@
 
 </main>
 
-<script src="../js/products.js"></script>
+<!-- Stock Core আগে লোড হবে -->
 <script src="../js/stock-core.js"></script>
+
+<!-- Product Management পরে লোড হবে -->
 <script src="../js/products.js"></script>
 
 </body>
