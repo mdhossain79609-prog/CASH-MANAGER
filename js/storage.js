@@ -185,21 +185,22 @@
     }
 
     const required = [
-      "getProducts",
-      "saveProducts",
-      "ensureProduct",
-      "getStock",
-      "getAverageCost",
-      "getStoreData",
-      "getBatches",
-      "planFIFO",
-      "transferStock",
-      "getTransfers",
-      "saveTransferTransaction",
-      "validateStoreIntegrity",
-      "validateBatchLineage",
-      "getStores"
-    ];
+  "getProducts",
+  "saveProducts",
+  "saveTransfers",
+  "ensureProduct",
+  "getStock",
+  "getAverageCost",
+  "getStoreData",
+  "getBatches",
+  "planFIFO",
+  "transferStock",
+  "getTransfers",
+  "saveTransferTransaction",
+  "validateStoreIntegrity",
+  "validateBatchLineage",
+  "getStores"
+];
 
     required.forEach(function (method) {
       if (typeof core[method] !== "function") {
@@ -627,64 +628,66 @@
   }
 
   function getStoreTotals(products, store) {
-    let quantity = 0;
-    let value = 0;
-    let skipped = 0;
+  let productCount = 0;
+  let quantity = 0;
+  let value = 0;
+  let skipped = 0;
 
-    products.forEach(function (product) {
-      try {
-        const stockResult = getStockForView(product, store);
+  products.forEach(function (product) {
+    try {
+      const stockResult = getStockForView(product, store);
 
-        if (!stockResult.valid) {
-          throw new Error("স্টক ডেটা যাচাই করা যায়নি।");
+      if (!stockResult.valid) {
+        throw new Error("স্টক ডেটা যাচাই করা যায়নি।");
+      }
+
+      const batches = getBatches(product, store);
+
+      let productValue = 0;
+
+      batches.forEach(function (batch) {
+        const qty = Number(batch.qty);
+        const cost = Number(batch.cost);
+
+        if (
+          !Number.isFinite(qty) ||
+          qty < 0 ||
+          !Number.isFinite(cost) ||
+          cost < 0
+        ) {
+          throw new Error(
+            "ব্যাচের পরিমাণ বা ক্রয়মূল্য সঠিক নয়।"
+          );
         }
 
-        const batches = getBatches(product, store);
+        if (qty > 0) {
+          productValue += qty * cost;
+        }
+      });
 
-        let productValue = 0;
+      productCount++;
+      quantity += stockResult.value;
+      value += productValue;
 
-        batches.forEach(function (batch) {
-          const qty = Number(batch.qty);
-          const cost = Number(batch.cost);
+    } catch (error) {
+      skipped++;
 
-          if (
-            !Number.isFinite(qty) ||
-            qty < 0 ||
-            !Number.isFinite(cost) ||
-            cost < 0
-          ) {
-            throw new Error(
-              "ব্যাচের পরিমাণ বা ক্রয়মূল্য সঠিক নয়।"
-            );
-          }
+      console.warn(
+        "সামারিতে পণ্যের হিসাব বাদ:",
+        getProductId(product),
+        store,
+        error
+      );
+    }
+  });
 
-          if (qty > 0) {
-            productValue += qty * cost;
-          }
-        });
-
-        quantity += stockResult.value;
-        value += productValue;
-
-      } catch (error) {
-        skipped++;
-
-        console.warn(
-          "সামারিতে পণ্যের হিসাব বাদ:",
-          getProductId(product),
-          store,
-          error
-        );
-      }
-    });
-
-    return {
-      products: products.length,
-      quantity: quantity,
-      value: value,
-      skipped: skipped
-    };
-  }
+  return {
+    products: productCount,
+    quantity: quantity,
+    value: value,
+    skipped: skipped
+  };
+}
 
   /* =======================================================
      PRODUCT PHOTO
@@ -731,7 +734,26 @@
   /* =======================================================
      TABLE FIELD VALUES
      ======================================================= */
+function getVerifiedStockValue(product, store) {
+  try {
+    const result = getStockForView(product, store);
 
+    if (!result || !result.valid) {
+      return null;
+    }
+
+    return result.value;
+  } catch (error) {
+    console.warn(
+      "স্টক যাচাই ব্যর্থ:",
+      getProductId(product),
+      store,
+      error
+    );
+
+    return null;
+  }
+}
   function getFieldValue(product, key, store, index) {
     if (key && key.indexOf("custom:") === 0) {
       const customKey = key.slice(7);
@@ -810,11 +832,10 @@
             );
 
       case "mainStock":
-        return getStock(product, "main");
+  return getVerifiedStockValue(product, "main") ?? "যাচাই হয়নি";
 
-      case "reservedStock":
-        return getStock(product, "reserved");
-
+case "reservedStock":
+  return getVerifiedStockValue(product, "reserved") ?? "যাচাই হয়নি";
       case "salePrice":
         return getSalePrice(product);
 
@@ -860,7 +881,7 @@
         return "";
 
       case "stock":
-        return getStock(product, store);
+  return getVerifiedStockValue(product, store) ?? "যাচাই হয়নি";
 
       case "purchasePrice":
         return getPurchasePrice(product, store);
@@ -1510,12 +1531,38 @@ html += renderTable(
     updateAllScrollTracks(container);
   }
 
-  function renderAll() {
-    STORES.forEach(function (store) {
-      renderStore(store);
-    });
-  }
+  
+function renderAll() {
+  const panelVisibility = {};
 
+  STORES.forEach(function (store) {
+    const panelId = store === "main"
+      ? "mainStorePanel"
+      : "reservedStorePanel";
+
+    const panel = byId(panelId);
+
+    panelVisibility[store] = panel
+      ? panel.style.display
+      : "";
+  });
+
+  STORES.forEach(function (store) {
+    renderStore(store);
+  });
+
+  STORES.forEach(function (store) {
+    const panelId = store === "main"
+      ? "mainStorePanel"
+      : "reservedStorePanel";
+
+    const panel = byId(panelId);
+
+    if (panel) {
+      panel.style.display = panelVisibility[store];
+    }
+  });
+}
   function CMRenderStore(store) {
     try {
       renderStore(store);
@@ -2730,242 +2777,351 @@ html += renderTable(
     });
   }
 
-  function CMConfirmStorageTransfer() {
-    const preview = state.transferPreview;
+  
+function CMConfirmStorageTransfer() {
+  const preview = state.transferPreview;
 
-    if (!preview || state.transferBusy) {
-      alert("ট্রান্সফার প্রিভিউ পাওয়া যায়নি।");
-      return;
+  if (!preview || state.transferBusy) {
+    alert("ট্রান্সফার প্রিভিউ পাওয়া যায়নি।");
+    return;
+  }
+
+  state.transferBusy = true;
+
+  const confirmButton = document.querySelector(
+    "#cmTransferConfirmation button"
+  );
+
+  if (confirmButton) {
+    confirmButton.disabled = true;
+    confirmButton.textContent = "প্রক্রিয়া চলছে...";
+  }
+
+  let core = null;
+  let productsBackup = null;
+  let transferBackup = null;
+  let rollbackRequired = false;
+  let rollbackVerified = false;
+  let transactionFinalized = false;
+
+  try {
+    core = requireCore();
+
+    const products = getProducts();
+
+    const product = products.find(function (item) {
+      return getProductId(item) === preview.productId;
+    });
+
+    if (!product) {
+      throw new Error("পণ্যটি আর পাওয়া যাচ্ছে না।");
     }
 
-    state.transferBusy = true;
+    const integrity = core.validateStoreIntegrity(product);
 
-    const confirmButton = document.querySelector(
-      "#cmTransferConfirmation button"
+    if (!integrity || integrity.valid !== true) {
+      throw new Error(
+        "পণ্যের স্টোর ডেটা সঠিক নয়। ট্রান্সফার বন্ধ করা হয়েছে।"
+      );
+    }
+
+    const freshPlan = core.planFIFO(
+      product,
+      preview.source,
+      preview.qty
     );
 
-    if (confirmButton) {
-      confirmButton.disabled = true;
-      confirmButton.textContent = "প্রক্রিয়া চলছে...";
+    if (
+      !freshPlan ||
+      freshPlan.success === false ||
+      !Array.isArray(freshPlan.allocations)
+    ) {
+      throw new Error(
+        "নতুন FIFO পরিকল্পনা তৈরি করা যায়নি।"
+      );
     }
 
-    try {
-      const core = requireCore();
+    if (
+      !sameAllocations(
+        preview.allocations,
+        freshPlan.allocations
+      )
+    ) {
+      throw new Error(
+        "প্রিভিউ দেখানোর পর স্টকের ব্যাচ পরিবর্তিত হয়েছে। " +
+        "নতুন করে প্রিভিউ দেখুন।"
+      );
+    }
 
-      const products = getProducts();
-      const product = products.find(function (item) {
-        return getProductId(item) === preview.productId;
-      });
+    const beforeSource = getStock(
+      product,
+      preview.source
+    );
 
-      if (!product) {
-        throw new Error("পণ্যটি আর পাওয়া যাচ্ছে না।");
-      }
+    const beforeDestination = getStock(
+      product,
+      preview.destination
+    );
 
-      const integrity = core.validateStoreIntegrity(product);
+    if (beforeSource < preview.qty) {
+      throw new Error("উৎস স্টোরে পর্যাপ্ত স্টক নেই।");
+    }
 
-      if (!integrity || integrity.valid !== true) {
-        throw new Error(
-          "পণ্যের স্টোর ডেটা সঠিক নয়। ট্রান্সফার বন্ধ করা হয়েছে।"
+    const beforeTransfers = core.getTransfers();
+
+    if (!Array.isArray(beforeTransfers)) {
+      throw new Error("ট্রান্সফার রেকর্ড পড়া যায়নি।");
+    }
+
+    // সম্পূর্ণ দুই ধরনের ডেটার ব্যাকআপ
+    productsBackup = JSON.parse(
+      JSON.stringify(products)
+    );
+
+    transferBackup = JSON.parse(
+      JSON.stringify(beforeTransfers)
+    );
+
+    // এই পর্যায় থেকে ব্যর্থ হলে পুনরুদ্ধারের চেষ্টা করতে হবে।
+    rollbackRequired = true;
+
+    const transferRecord = core.transferStock(
+      product,
+      preview.source,
+      preview.destination,
+      preview.qty
+    );
+
+    if (
+      !transferRecord ||
+      !transferRecord.transferId ||
+      String(transferRecord.productId) !== preview.productId ||
+      transferRecord.from !== preview.source ||
+      transferRecord.to !== preview.destination ||
+      Math.abs(
+        number(transferRecord.qty) - preview.qty
+      ) > 0.000001
+    ) {
+      throw new Error(
+        "Core থেকে বৈধ ট্রান্সফার রেকর্ড পাওয়া যায়নি।"
+      );
+    }
+
+    const afterSource = getStock(
+      product,
+      preview.source
+    );
+
+    const afterDestination = getStock(
+      product,
+      preview.destination
+    );
+
+    if (
+      Math.abs(
+        afterSource - (beforeSource - preview.qty)
+      ) > 0.000001 ||
+      Math.abs(
+        afterDestination - (beforeDestination + preview.qty)
+      ) > 0.000001
+    ) {
+      throw new Error(
+        "ট্রান্সফারের পর স্টক হিসাব মিলছে না।"
+      );
+    }
+
+    const nextTransfers = transferBackup.concat([
+      transferRecord
+    ]);
+
+    const saveResult = core.saveTransferTransaction(
+      products,
+      nextTransfers
+    );
+
+    if (
+      !saveResult ||
+      saveResult.success !== true ||
+      saveResult.verified !== true
+    ) {
+      throw new Error(
+        "স্টক ও ট্রান্সফার রেকর্ড সংরক্ষণ যাচাই করা যায়নি।"
+      );
+    }
+
+    // সংরক্ষিত Product ডেটা পুনরায় যাচাই
+    const savedProducts = core.getProducts();
+
+    if (!Array.isArray(savedProducts)) {
+      throw new Error("সংরক্ষিত পণ্যের ডেটা পড়া যায়নি।");
+    }
+
+    const savedProduct = savedProducts.find(function (item) {
+      return getProductId(item) === preview.productId;
+    });
+
+    if (!savedProduct) {
+      throw new Error("সংরক্ষিত পণ্য পাওয়া যায়নি।");
+    }
+
+    const savedSource = getStock(
+      savedProduct,
+      preview.source
+    );
+
+    const savedDestination = getStock(
+      savedProduct,
+      preview.destination
+    );
+
+    if (
+      Math.abs(
+        savedSource - (beforeSource - preview.qty)
+      ) > 0.000001 ||
+      Math.abs(
+        savedDestination - (beforeDestination + preview.qty)
+      ) > 0.000001
+    ) {
+      throw new Error(
+        "সংরক্ষণের পর স্টক যাচাই ব্যর্থ হয়েছে।"
+      );
+    }
+
+    // সংরক্ষিত Transfer রেকর্ড যাচাই
+    const savedTransfers = core.getTransfers();
+
+    const verifiedRecord = Array.isArray(savedTransfers)
+      ? savedTransfers.find(function (item) {
+          return (
+            String(item.transferId) ===
+            String(transferRecord.transferId)
+          );
+        })
+      : null;
+
+    if (!verifiedRecord) {
+      throw new Error(
+        "ট্রান্সফার রেকর্ড সংরক্ষণ নিশ্চিত করা যায়নি।"
+      );
+    }
+
+    // সব যাচাই সফল; এখন ট্রান্সফার সম্পন্ন।
+    transactionFinalized = true;
+
+    state.transferPreview = null;
+
+    const overlay = byId("cmTransferConfirmation");
+
+    if (overlay) {
+      overlay.remove();
+    }
+
+    alert(
+      "ট্রান্সফার সম্পন্ন হয়েছে।\n" +
+      "পণ্য: " + getProductName(savedProduct) + "\n" +
+      "পরিমাণ: " + formatNumber(preview.qty) + "\n" +
+      "উৎস: " + STORE_LABELS[preview.source] + "\n" +
+      "গন্তব্য: " + STORE_LABELS[preview.destination]
+    );
+
+    state.selectedProductId = null;
+    state.selectedProductStore = null;
+
+    renderAll();
+
+  } catch (error) {
+    console.error("Transfer failed:", error);
+
+    let errorMessage =
+      error.message ||
+      "ট্রান্সফার সম্পন্ন করা যায়নি।";
+
+    // সফলভাবে সম্পন্ন হওয়ার আগেই সমস্যা হলে
+    // আগের Product ও Transfer ডেটা পুনরুদ্ধারের চেষ্টা।
+    if (
+      rollbackRequired &&
+      !transactionFinalized &&
+      core &&
+      Array.isArray(productsBackup) &&
+      Array.isArray(transferBackup)
+    ) {
+      try {
+        const productSave = core.saveProducts(
+          productsBackup
         );
-      }
 
-      const freshPlan = core.planFIFO(
-        product,
-        preview.source,
-        preview.qty
-      );
+        if (productSave === false) {
+          throw new Error(
+            "Product ডেটা পুনরুদ্ধার সংরক্ষণ ব্যর্থ।"
+          );
+        }
 
-      if (
-        !freshPlan ||
-        freshPlan.success === false ||
-        !Array.isArray(freshPlan.allocations)
-      ) {
-        throw new Error(
-          "নতুন FIFO পরিকল্পনা তৈরি করা যায়নি।"
+        const transferSave = core.saveTransfers(
+          transferBackup
         );
-      }
 
-      if (
-        !sameAllocations(
-          preview.allocations,
-          freshPlan.allocations
-        )
-      ) {
-        throw new Error(
-          "প্রিভিউ দেখানোর পর স্টকের ব্যাচ পরিবর্তিত হয়েছে। " +
-          "নতুন করে প্রিভিউ দেখুন।"
+        if (transferSave === false) {
+          throw new Error(
+            "Transfer ডেটা পুনরুদ্ধার সংরক্ষণ ব্যর্থ।"
+          );
+        }
+
+        const restoredProducts = core.getProducts();
+        const restoredTransfers = core.getTransfers();
+
+        if (
+          !Array.isArray(restoredProducts) ||
+          !Array.isArray(restoredTransfers) ||
+          JSON.stringify(restoredProducts) !==
+            JSON.stringify(productsBackup) ||
+          JSON.stringify(restoredTransfers) !==
+            JSON.stringify(transferBackup)
+        ) {
+          throw new Error(
+            "পুনরুদ্ধারের পর ডেটা মিলছে না।"
+          );
+        }
+
+        rollbackVerified = true;
+
+        errorMessage +=
+          "\nআগের Product ও Transfer ডেটা পুনরুদ্ধার যাচাই হয়েছে।";
+
+      } catch (rollbackError) {
+        console.error(
+          "Transfer rollback failed:",
+          rollbackError
         );
+
+        errorMessage +=
+          "\nসতর্কতা: আগের ডেটা পুনরুদ্ধার সম্পূর্ণ যাচাই করা যায়নি।" +
+          "\nআর কোনো ট্রান্সফার করবেন না। আগে ডেটা পরীক্ষা করুন।";
       }
+    }
 
-      const beforeSource = getStock(
-        product,
-        preview.source
-      );
+    alert(errorMessage);
 
-      const beforeDestination = getStock(
-        product,
-        preview.destination
-      );
+  } finally {
+    state.transferBusy = false;
 
-      if (beforeSource < preview.qty) {
-        throw new Error("উৎস স্টোরে পর্যাপ্ত স্টক নেই।");
-      }
+    // পুনরুদ্ধার ব্যর্থ হলে পুনরায় একই ট্রান্সফার
+    // নিশ্চিত করার সুযোগ দেওয়া হবে না।
+    if (
+      confirmButton &&
+      !transactionFinalized
+    ) {
+      const canRetry =
+        !rollbackRequired || rollbackVerified;
 
-      const beforeTransfers = core.getTransfers();
+      confirmButton.disabled = !canRetry;
 
-      if (!Array.isArray(beforeTransfers)) {
-        throw new Error("ট্রান্সফার রেকর্ড পড়া যায়নি।");
-      }
-
-      const transferBackup = JSON.parse(
-        JSON.stringify(beforeTransfers)
-      );
-
-      const productBackup = JSON.parse(
-        JSON.stringify(product)
-      );
-
-      const transferRecord = core.transferStock(
-        product,
-        preview.source,
-        preview.destination,
-        preview.qty
-      );
-
-      if (
-        !transferRecord ||
-        !transferRecord.transferId ||
-        String(transferRecord.productId) !== preview.productId ||
-        transferRecord.from !== preview.source ||
-        transferRecord.to !== preview.destination ||
-        Math.abs(
-          number(transferRecord.qty) - preview.qty
-        ) > 0.000001
-      ) {
-        throw new Error(
-          "Core থেকে বৈধ ট্রান্সফার রেকর্ড পাওয়া যায়নি।"
-        );
-      }
-
-      const afterSource = getStock(
-        product,
-        preview.source
-      );
-
-      const afterDestination = getStock(
-        product,
-        preview.destination
-      );
-
-      if (
-        Math.abs(
-          afterSource - (beforeSource - preview.qty)
-        ) > 0.000001 ||
-        Math.abs(
-          afterDestination - (beforeDestination + preview.qty)
-        ) > 0.000001
-      ) {
-        throw new Error(
-          "ট্রান্সফারের পর স্টক হিসাব মিলছে না।"
-        );
-      }
-
-      const nextTransfers = transferBackup.concat([
-        transferRecord
-      ]);
-
-      const saveResult = core.saveTransferTransaction(
-        products,
-        nextTransfers
-      );
-
-      if (
-        !saveResult ||
-        saveResult.success !== true ||
-        saveResult.verified !== true
-      ) {
-        throw new Error(
-          "স্টক ও ট্রান্সফার রেকর্ড সংরক্ষণ যাচাই করা যায়নি।"
-        );
-      }
-
-      const savedProducts = core.getProducts();
-      const savedProduct = savedProducts.find(function (item) {
-        return getProductId(item) === preview.productId;
-      });
-
-      if (!savedProduct) {
-        throw new Error("সংরক্ষিত পণ্য পুনরায় পড়া যায়নি।");
-      }
-
-      const savedSource = getStock(
-        savedProduct,
-        preview.source
-      );
-
-      const savedDestination = getStock(
-        savedProduct,
-        preview.destination
-      );
-
-      if (
-        Math.abs(
-          savedSource - (beforeSource - preview.qty)
-        ) > 0.000001 ||
-        Math.abs(
-          savedDestination - (beforeDestination + preview.qty)
-        ) > 0.000001
-      ) {
-        throw new Error(
-          "সংরক্ষণের পর স্টক যাচাই ব্যর্থ হয়েছে। " +
-          "পুনরায় ট্রান্সফার করবেন না; আগে ডেটা পরীক্ষা করুন।"
-        );
-      }
-
-      const savedTransfers = core.getTransfers();
-
-      const verifiedRecord = Array.isArray(savedTransfers)
-        ? savedTransfers.find(function (item) {
-            return item.transferId === transferRecord.transferId;
-          })
-        : null;
-
-      if (!verifiedRecord) {
-        throw new Error(
-          "ট্রান্সফার রেকর্ড সংরক্ষণ নিশ্চিত করা যায়নি।"
-        );
-      }
-
-      state.transferPreview = null;
-
-      const overlay = byId("cmTransferConfirmation");
-      if (overlay) overlay.remove();
-
-      alert(
-        "ট্রান্সফার সম্পন্ন হয়েছে।\n" +
-        "পণ্য: " + getProductName(savedProduct) + "\n" +
-        "পরিমাণ: " + formatNumber(preview.qty) + "\n" +
-        "উৎস: " + STORE_LABELS[preview.source] + "\n" +
-        "গন্তব্য: " + STORE_LABELS[preview.destination]
-      );
-
-      state.selectedProductId = null;
-      state.selectedProductStore = null;
-
-      renderAll();
-
-    } catch (error) {
-      console.error("Transfer failed:", error);
-
-      alert(
-        error.message ||
-        "ট্রান্সফার সম্পন্ন করা যায়নি।"
-      );
-
-    } finally {
-      state.transferBusy = false;
+      confirmButton.textContent = canRetry
+        ? "আবার চেষ্টা করুন"
+        : "ডেটা যাচাই করুন";
     }
   }
+}
+
 
   /* =======================================================
      CUSTOM FIELD EDITING
