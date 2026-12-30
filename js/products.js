@@ -1,15 +1,15 @@
 
 /* =========================================================
    CASH MANAGER - PRODUCT MANAGEMENT
-   Version: 3.0.0
+   Version: 3.2.0
 
    Compatible with CMStockCore 1.4.1
 
    Main Store + Reserved Store
    Core Controlled Stock Operations
    FIFO Stock Reduction
-   Stock Addition
-   Stock Adjustment
+   Verified Batch Addition
+   Verified Stock Adjustment
    Batch History
    Product Details
    Product Editing
@@ -19,6 +19,8 @@
    - No automatic legacy migration.
    - No direct batch quantity mutation.
    - No permanent product deletion.
+   - Best-effort rollback only.
+   - LocalStorage is not a production database.
 ========================================================= */
 
 (() => {
@@ -73,7 +75,9 @@
 
     methods.forEach(method => {
       if (typeof core[method] !== "function") {
-        throw new Error("Core API পাওয়া যায়নি: " + method);
+        throw new Error(
+          "Core API পাওয়া যায়নি: " + method
+        );
       }
     });
 
@@ -86,67 +90,136 @@
     if (!el) {
       el = document.createElement("div");
       el.id = "productsMessage";
+
       el.style.cssText =
-        "padding:10px;margin:10px 0;border-radius:7px;";
+        "padding:10px;margin:10px 0;" +
+        "border-radius:7px;";
+
       $("productList")?.parentElement?.prepend(el);
     }
 
     if (!el) return;
 
     el.textContent = message;
+
     el.style.background =
       type === "error" ? "#ffe5e5" :
-      type === "success" ? "#e5f7e9" : "#e8f1ff";
+      type === "success" ? "#e5f7e9" :
+      "#e8f1ff";
 
     el.style.color =
       type === "error" ? "#a00000" :
-      type === "success" ? "#075c24" : "#17457a";
+      type === "success" ? "#075c24" :
+      "#17457a";
+  }
+
+  function getProductId(product) {
+    return String(
+      product?.productId ||
+      product?.id ||
+      ""
+    );
+  }
+
+  function findProduct(list, productId) {
+    return list.find(
+      product =>
+        getProductId(product) === String(productId)
+    );
   }
 
   function readProducts() {
-    const raw = localStorage.getItem(PRODUCT_KEY);
+    const data = getCore().getProducts();
 
-    if (raw === null) return [];
-
-    let data;
-
-    try {
-      data = JSON.parse(raw);
-    } catch {
+    if (!Array.isArray(data)) {
       throw new Error(
-        "পণ্যের তথ্য পড়া যাচ্ছে না। ডেটা পরীক্ষা না করে পরিবর্তন করবেন না।"
+        "Core থেকে পণ্যের তথ্য সঠিকভাবে পাওয়া যায়নি।"
       );
     }
 
-    if (!Array.isArray(data)) {
-      throw new Error("পণ্যের তথ্যের ফরম্যাট সঠিক নয়।");
+    const ids = new Set();
+
+    for (const product of data) {
+      const id = getProductId(product);
+
+      if (!id) {
+        throw new Error(
+          "Product ID ছাড়া পণ্য পাওয়া গেছে।"
+        );
+      }
+
+      if (ids.has(id)) {
+        throw new Error(
+          "একই Product ID একাধিকবার পাওয়া গেছে: " + id
+        );
+      }
+
+      ids.add(id);
     }
 
     return data;
   }
 
   function saveProducts(list) {
-    const core = getCore();
+    if (!Array.isArray(list)) {
+      throw new Error("পণ্যের তালিকা সঠিক নয়।");
+    }
 
-    core.saveProducts(list);
+    const expectedIds = list.map(getProductId);
+
+    if (
+      expectedIds.some(id => !id) ||
+      new Set(expectedIds).size !== expectedIds.length
+    ) {
+      throw new Error(
+        "পণ্যের Product ID অনুপস্থিত অথবা ডুপ্লিকেট।"
+      );
+    }
+
+    getCore().saveProducts(list);
 
     const saved = readProducts();
 
     if (saved.length !== list.length) {
-      throw new Error("পণ্যের তথ্য সংরক্ষণ যাচাই ব্যর্থ।");
+      throw new Error(
+        "পণ্যের সংখ্যা সংরক্ষণ যাচাই ব্যর্থ।"
+      );
+    }
+
+    const savedIds = new Set(
+      saved.map(getProductId)
+    );
+
+    if (
+      expectedIds.some(id => !savedIds.has(id))
+    ) {
+      throw new Error(
+        "সংরক্ষিত Product ID যাচাই ব্যর্থ।"
+      );
     }
 
     products = saved;
+    return saved;
   }
 
-  function getProductId(product) {
-    return String(product.productId || product.id || "");
-  }
+  function getLatestProduct(productId) {
+    const latest = readProducts();
 
-  function getProduct(productId) {
-    return products.find(
-      p => getProductId(p) === String(productId)
+    const product = findProduct(
+      latest,
+      productId
     );
+
+    if (!product) {
+      throw new Error(
+        "সর্বশেষ সংরক্ষিত পণ্যের তথ্য পাওয়া যায়নি।"
+      );
+    }
+
+    return {
+      list: latest,
+      product
+    };
   }
 
   function isActive(product) {
@@ -154,41 +227,105 @@
   }
 
   /*
-   * Do not automatically initialize or migrate old products.
-   * A product without Core store structures must be reviewed
-   * through the explicit migration workflow first.
+   * Best-effort rollback.
+   * This is not an atomic database transaction.
    */
+  function restoreRaw(oldRaw) {
+    if (oldRaw === null) {
+      localStorage.removeItem(PRODUCT_KEY);
+    } else {
+      localStorage.setItem(PRODUCT_KEY, oldRaw);
+    }
+  }
+
+  function rollbackAndRefresh(oldRaw) {
+    try {
+      restoreRaw(oldRaw);
+    } catch (error) {
+      console.error(
+        "Product rollback failed:",
+        error
+      );
+    }
+
+    try {
+      products = readProducts();
+      renderProducts();
+    } catch (error) {
+      console.error(
+        "Product refresh after rollback failed:",
+        error
+      );
+    }
+  }
+
   function getStoreData(product, store) {
-    const core = getCore();
-    const data = core.getStoreData(product, store);
+    if (!STORES[store]) {
+      throw new Error("স্টোর নির্বাচন সঠিক নয়।");
+    }
+
+    const data = getCore().getStoreData(
+      product,
+      store
+    );
+
+    const hasHistory =
+      Array.isArray(data?.stockHistory) ||
+      Array.isArray(data?.history);
 
     if (
       !data ||
       !Array.isArray(data.batches) ||
-      !Array.isArray(data.stockHistory)
+      !hasHistory
     ) {
       throw new Error(
-        "এই পণ্যের স্টক কাঠামো প্রস্তুত নয়। স্বয়ংক্রিয় মাইগ্রেশন করা হবে না।"
+        "এই পণ্যের স্টক কাঠামো প্রস্তুত নয়। " +
+        "স্বয়ংক্রিয় মাইগ্রেশন করা হবে না।"
       );
     }
 
     return data;
   }
 
+  function getHistory(data) {
+    if (Array.isArray(data.stockHistory)) {
+      return data.stockHistory;
+    }
+
+    if (Array.isArray(data.history)) {
+      return data.history;
+    }
+
+    return [];
+  }
+
   function getStock(product, store) {
-    return Number(getCore().getStock(product, store) || 0);
+    const value = Number(
+      getCore().getStock(product, store)
+    );
+
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error("স্টকের পরিমাণ সঠিক নয়।");
+    }
+
+    return value;
   }
 
   function getStoreSummary(product) {
     return [
-      STORES.main + ": " + qty(getStock(product, "main")),
-      STORES.reserved + ": " + qty(getStock(product, "reserved"))
+      STORES.main + ": " +
+        qty(getStock(product, "main")),
+
+      STORES.reserved + ": " +
+        qty(getStock(product, "reserved"))
     ].join(" | ");
   }
 
   function getTotalStock(product) {
-    return getStock(product, "main") +
-      getStock(product, "reserved");
+    return (
+      getStock(product, "main") +
+      getStock(product, "reserved")
+    );
   }
 
   function filteredProducts() {
@@ -209,22 +346,28 @@
       ];
 
       return fields.some(value =>
-        String(value || "").toLowerCase().includes(query)
+        String(value || "")
+          .toLowerCase()
+          .includes(query)
       );
     });
   }
 
   function createButton(label, handler, danger = false) {
     const button = document.createElement("button");
+
     button.type = "button";
     button.textContent = label;
 
     button.style.cssText =
-      "padding:7px 10px;margin:3px;border-radius:6px;" +
-      "border:1px solid #aaa;cursor:pointer;" +
-      (danger
-        ? "background:#ffe5e5;color:#9a0000;"
-        : "background:#f3f5f8;color:#222;");
+      "padding:7px 10px;margin:3px;" +
+      "border-radius:6px;border:1px solid #aaa;" +
+      "cursor:pointer;" +
+      (
+        danger
+          ? "background:#ffe5e5;color:#9a0000;"
+          : "background:#f3f5f8;color:#222;"
+      );
 
     button.addEventListener("click", handler);
 
@@ -239,16 +382,19 @@
       "padding:10px;margin:9px 0;background:#fff;";
 
     const top = document.createElement("div");
+
     top.style.cssText =
       "display:flex;gap:10px;align-items:center;";
 
     if (product.photo) {
       const image = document.createElement("img");
+
       image.src = product.photo;
       image.alt = product.name || "পণ্যের ছবি";
+
       image.style.cssText =
-        "width:65px;height:65px;object-fit:contain;" +
-        "border-radius:6px;";
+        "width:65px;height:65px;" +
+        "object-fit:contain;border-radius:6px;";
 
       top.appendChild(image);
     }
@@ -260,11 +406,13 @@
     name.textContent = product.name || "নাম নেই";
 
     const id = document.createElement("div");
-    id.textContent = "Product ID: " + getProductId(product);
+    id.textContent =
+      "Product ID: " + getProductId(product);
 
     const category = document.createElement("div");
     category.textContent =
-      "ক্যাটাগরি: " + (product.category || "নির্ধারিত নয়");
+      "ক্যাটাগরি: " +
+      (product.category || "নির্ধারিত নয়");
 
     const status = document.createElement("div");
     status.textContent = isActive(product)
@@ -272,6 +420,7 @@
       : "অবস্থা: নিষ্ক্রিয়";
 
     info.append(name, id, category, status);
+
     top.appendChild(info);
     card.appendChild(top);
 
@@ -287,47 +436,44 @@
     card.appendChild(stockInfo);
 
     const priceInfo = document.createElement("p");
+
     priceInfo.textContent =
-      "ক্রয় মূল্য: " + money(product.purchasePrice) +
-      " | বিক্রয় মূল্য: " + money(product.salePrice);
+      "ক্রয় মূল্য: " +
+      money(product.purchasePrice) +
+      " | বিক্রয় মূল্য: " +
+      money(product.salePrice);
 
     card.appendChild(priceInfo);
 
     const actions = document.createElement("div");
 
     actions.append(
-      createButton("বিস্তারিত", () =>
-        showDetails(product)
+      createButton(
+        "বিস্তারিত",
+        () => showDetails(product)
       ),
-
-      createButton("সম্পাদনা", () =>
-        editProduct(product)
+      createButton(
+        "সম্পাদনা",
+        () => editProduct(product)
       )
     );
 
     if (isActive(product)) {
       actions.append(
-        createButton("স্টক যোগ", () =>
-          addStock(product)
-        ),
-
-        createButton("স্টক সমন্বয়", () =>
-          adjustStock(product)
-        ),
-
-        createButton("ব্যাচ ইতিহাস", () =>
-          showBatchHistory(product)
-        ),
-
-        createButton("নিষ্ক্রিয় করুন", () =>
-          deactivateProduct(product),
+        createButton("স্টক যোগ", () => addStock(product)),
+        createButton("স্টক সমন্বয়", () => adjustStock(product)),
+        createButton("ব্যাচ ইতিহাস", () => showBatchHistory(product)),
+        createButton(
+          "নিষ্ক্রিয় করুন",
+          () => deactivateProduct(product),
           true
         )
       );
     } else {
       actions.append(
-        createButton("পুনরায় সক্রিয় করুন", () =>
-          reactivateProduct(product)
+        createButton(
+          "পুনরায় সক্রিয় করুন",
+          () => reactivateProduct(product)
         )
       );
     }
@@ -339,6 +485,7 @@
 
   function renderProducts() {
     const list = $("productList");
+
     if (!list) return;
 
     list.innerHTML = "";
@@ -353,6 +500,11 @@
     if ($("emptyMessage")) {
       $("emptyMessage").style.display =
         visible.length ? "none" : "block";
+
+      $("emptyMessage").textContent =
+        products.length
+          ? "আপনার অনুসন্ধানের সঙ্গে মেলে এমন পণ্য নেই।"
+          : "এখনো কোনো পণ্য নিবন্ধন করা হয়নি।";
     }
 
     visible.forEach(product => {
@@ -375,7 +527,8 @@
       "ক্রয় মূল্য: " + money(product.purchasePrice),
       "বিক্রয় মূল্য: " + money(product.salePrice),
       "বর্ণনা: " + (product.description || ""),
-      "অবস্থা: " + (isActive(product) ? "সক্রিয়" : "নিষ্ক্রিয়")
+      "অবস্থা: " +
+        (isActive(product) ? "সক্রিয়" : "নিষ্ক্রিয়")
     ];
 
     try {
@@ -396,13 +549,28 @@
   }
 
   function editProduct(product) {
-    if (!isActive(product)) {
+    if (busy) return;
+
+    const productId = getProductId(product);
+
+    let latest;
+
+    try {
+      latest = getLatestProduct(productId);
+    } catch (error) {
+      showMessage(error.message, "error");
+      return;
+    }
+
+    if (!isActive(latest.product)) {
       showMessage(
         "নিষ্ক্রিয় পণ্য সম্পাদনা করার আগে পুনরায় সক্রিয় করুন।",
         "error"
       );
       return;
     }
+
+    const current = latest.product;
 
     const fields = [
       ["name", "পণ্যের নাম"],
@@ -419,20 +587,17 @@
       ["description", "বর্ণনা"]
     ];
 
-    const updated = { ...product };
+    const updated = { ...current };
 
     for (const [key, label] of fields) {
       const value = prompt(
         label + ":",
-        String(product[key] ?? "")
+        String(current[key] ?? "")
       );
 
       if (value === null) return;
 
-      if (
-        key === "purchasePrice" ||
-        key === "salePrice"
-      ) {
+      if (key === "purchasePrice" || key === "salePrice") {
         const parsed = Number(value);
 
         if (!Number.isFinite(parsed) || parsed < 0) {
@@ -454,39 +619,140 @@
       return;
     }
 
-    const index = products.findIndex(
-      p => getProductId(p) === getProductId(product)
-    );
-
-    if (index < 0) {
-      showMessage("পণ্য পাওয়া যায়নি।", "error");
-      return;
-    }
-
     const oldRaw = localStorage.getItem(PRODUCT_KEY);
 
     try {
-      products[index] = updated;
-      saveProducts(products);
+      const latestAgain = getLatestProduct(productId);
+
+      if (!isActive(latestAgain.product)) {
+        throw new Error("পণ্যটি ইতোমধ্যে নিষ্ক্রিয় হয়েছে।");
+      }
+
+      const index = latestAgain.list.findIndex(
+        item => getProductId(item) === productId
+      );
+
+      if (index < 0) {
+        throw new Error("পণ্য পাওয়া যায়নি।");
+      }
+
+      /*
+       * Preserve the latest stock structures.
+       * Only the editable product fields are updated.
+       */
+      const latestProduct = latestAgain.list[index];
+
+      const finalProduct = {
+        ...latestProduct,
+        name: updated.name,
+        category: updated.category,
+        unit: updated.unit,
+        company: updated.company,
+        brand: updated.brand,
+        weight: updated.weight,
+        shopSerial: updated.shopSerial,
+        companyCode: updated.companyCode,
+        barcode: updated.barcode,
+        purchasePrice: updated.purchasePrice,
+        salePrice: updated.salePrice,
+        description: updated.description
+      };
+
+      latestAgain.list[index] = finalProduct;
+
+      saveProducts(latestAgain.list);
       renderProducts();
 
       showMessage("পণ্যের তথ্য আপডেট হয়েছে।", "success");
-    } catch (error) {
-      if (oldRaw !== null) {
-        localStorage.setItem(PRODUCT_KEY, oldRaw);
-      }
 
-      products = readProducts();
-      renderProducts();
+    } catch (error) {
+      rollbackAndRefresh(oldRaw);
       showMessage(error.message, "error");
     }
+  }
+
+  function getBatchId(batch) {
+    return String(
+      batch?.batchId ||
+      batch?.id ||
+      ""
+    );
+  }
+
+  function getBatchCost(batch) {
+    const value = Number(
+      batch?.cost ??
+      batch?.purchasePrice ??
+      batch?.unitCost
+    );
+
+    return Number.isFinite(value) ? value : NaN;
+  }
+
+  function verifyAddedBatch(
+    product,
+    store,
+    result,
+    previousBatchIds,
+    quantity,
+    cost
+  ) {
+    const data = getStoreData(product, store);
+
+    const resultId = getBatchId(result);
+
+    let batch = null;
+
+    if (resultId) {
+      batch = data.batches.find(
+        item => getBatchId(item) === resultId
+      );
+
+      if (!batch) {
+        throw new Error(
+          "Core-এর ফেরত দেওয়া Batch ID সংরক্ষিত ডেটায় পাওয়া যায়নি।"
+        );
+      }
+    } else {
+      const newBatches = data.batches.filter(
+        item =>
+          getBatchId(item) &&
+          !previousBatchIds.has(getBatchId(item))
+      );
+
+      if (newBatches.length !== 1) {
+        throw new Error(
+          "নতুন Batch ID নির্ভরযোগ্যভাবে যাচাই করা যায়নি।"
+        );
+      }
+
+      batch = newBatches[0];
+    }
+
+    if (Number(batch.qty) !== quantity) {
+      throw new Error(
+        "নতুন ব্যাচের পরিমাণ যাচাই ব্যর্থ।"
+      );
+    }
+
+    if (getBatchCost(batch) !== cost) {
+      throw new Error(
+        "নতুন ব্যাচের ক্রয়মূল্য যাচাই ব্যর্থ।"
+      );
+    }
+
+    return getBatchId(batch);
   }
 
   function addStock(product) {
     if (busy) return;
 
+    const productId = getProductId(product);
+
     let store = prompt(
-      "কোন স্টোরে স্টক যোগ করবেন?\nmain = প্রধান স্টোর\nreserved = সংরক্ষিত স্টোর",
+      "কোন স্টোরে স্টক যোগ করবেন?\n" +
+      "main = প্রধান স্টোর\n" +
+      "reserved = সংরক্ষিত স্টোর",
       "main"
     );
 
@@ -499,28 +765,34 @@
       return;
     }
 
-    let data;
-
-    try {
-      data = getStoreData(product, store);
-    } catch (error) {
-      showMessage(error.message, "error");
-      return;
-    }
-
     const quantity = Number(
       prompt("কত পরিমাণ স্টক যোগ করবেন?", "1")
     );
 
-    if (!Number.isInteger(quantity) || quantity <= 0) {
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
       showMessage("সঠিক পূর্ণসংখ্যা পরিমাণ দিন।", "error");
+      return;
+    }
+
+    let latest;
+
+    try {
+      latest = getLatestProduct(productId);
+
+      if (!isActive(latest.product)) {
+        throw new Error("নিষ্ক্রিয় পণ্যে স্টক যোগ করা যাবে না।");
+      }
+
+      getStoreData(latest.product, store);
+    } catch (error) {
+      showMessage(error.message, "error");
       return;
     }
 
     const cost = Number(
       prompt(
         "প্রতি ইউনিট ক্রয় মূল্য লিখুন:",
-        String(product.purchasePrice || 0)
+        String(latest.product.purchasePrice || 0)
       )
     );
 
@@ -529,76 +801,105 @@
       return;
     }
 
-    const supplier = prompt("সরবরাহকারীর নাম:", "") ?? "";
+    const supplier = prompt("সরবরাহকারীর নাম:", "");
 
-    const date = new Date().toISOString().slice(0, 10);
-
-    const purchaseId =
-      "STOCK-ADD-" + Date.now();
+    if (supplier === null) return;
 
     const oldRaw = localStorage.getItem(PRODUCT_KEY);
 
     busy = true;
 
     try {
-      const core = getCore();
+      /*
+       * Reload latest product immediately before mutation.
+       */
+      latest = getLatestProduct(productId);
 
-      const result = core.addStock(
-        product,
+      if (!isActive(latest.product)) {
+        throw new Error("পণ্যটি নিষ্ক্রিয় হয়েছে।");
+      }
+
+      const oldStock = getStock(latest.product, store);
+      const beforeData = getStoreData(latest.product, store);
+
+      const previousBatchIds = new Set(
+        beforeData.batches.map(getBatchId).filter(Boolean)
+      );
+
+      const result = getCore().addStock(
+        latest.product,
         quantity,
         cost,
-        date,
-        supplier,
+        new Date().toISOString().slice(0, 10),
+        supplier.trim(),
         store,
-        purchaseId
+        "STOCK-ADD-" + Date.now()
       );
 
-      if (result === false) {
-        throw new Error("স্টক যোগ করা যায়নি।");
+      if (!result) {
+        throw new Error("Core স্টক যোগের ফলাফল দেয়নি।");
       }
 
-      saveProducts(products);
+      const newBatchId = getBatchId(result);
 
-      const updated = getProduct(getProductId(product));
-
-      if (getStock(updated, store) !==
-          getStock(product, store)) {
-        /*
-         * The same object may have been mutated by Core.
-         * Actual verification is performed below against
-         * the persisted copy and expected new quantity.
-         */
+      if (
+        newBatchId &&
+        previousBatchIds.has(newBatchId)
+      ) {
+        throw new Error(
+          "নতুন Batch ID আগের ব্যাচের সঙ্গে মিলে গেছে।"
+        );
       }
 
-      const persisted = readProducts().find(
-        p => getProductId(p) === getProductId(product)
+      saveProducts(latest.list);
+
+      const persisted = findProduct(
+        readProducts(),
+        productId
       );
 
-      if (!persisted ||
-          getStock(persisted, store) < quantity) {
-        throw new Error("স্টক যোগের পর যাচাই ব্যর্থ হয়েছে।");
+      if (!persisted) {
+        throw new Error("সংরক্ষিত পণ্য পাওয়া যায়নি।");
       }
+
+      const actualStock = getStock(persisted, store);
+      const expectedStock = oldStock + quantity;
+
+      if (actualStock !== expectedStock) {
+        throw new Error(
+          "স্টক যোগের পরিমাণ যাচাই ব্যর্থ। " +
+          "প্রত্যাশিত: " + expectedStock +
+          ", পাওয়া গেছে: " + actualStock
+        );
+      }
+
+      const verifiedBatchId = verifyAddedBatch(
+        persisted,
+        store,
+        result,
+        previousBatchIds,
+        quantity,
+        cost
+      );
 
       products = readProducts();
       renderProducts();
 
       showMessage(
-        quantity + " ইউনিট " + STORES[store] +
-        " এ যোগ হয়েছে।",
+        quantity + " ইউনিট " +
+        STORES[store] +
+        " এ যোগ হয়েছে। Batch ID: " +
+        verifiedBatchId,
         "success"
       );
 
     } catch (error) {
-      if (oldRaw !== null) {
-        try {
-          localStorage.setItem(PRODUCT_KEY, oldRaw);
-        } catch {}
-      }
-
-      products = readProducts();
-      renderProducts();
-
-      showMessage(error.message, "error");
+      rollbackAndRefresh(oldRaw);
+      showMessage(
+        error.message +
+        " আগের ডেটা ফিরিয়ে আনার চেষ্টা করা হয়েছে।",
+        "error"
+      );
 
     } finally {
       busy = false;
@@ -608,8 +909,12 @@
   function adjustStock(product) {
     if (busy) return;
 
+    const productId = getProductId(product);
+
     let store = prompt(
-      "কোন স্টোরের স্টক সমন্বয় করবেন?\nmain = প্রধান স্টোর\nreserved = সংরক্ষিত স্টোর",
+      "কোন স্টোরের স্টক সমন্বয় করবেন?\n" +
+      "main = প্রধান স্টোর\n" +
+      "reserved = সংরক্ষিত স্টোর",
       "main"
     );
 
@@ -622,14 +927,22 @@
       return;
     }
 
+    let latest;
+
     try {
-      getStoreData(product, store);
+      latest = getLatestProduct(productId);
+
+      if (!isActive(latest.product)) {
+        throw new Error("নিষ্ক্রিয় পণ্যের স্টক সমন্বয় করা যাবে না।");
+      }
+
+      getStoreData(latest.product, store);
     } catch (error) {
       showMessage(error.message, "error");
       return;
     }
 
-    const current = getStock(product, store);
+    const current = getStock(latest.product, store);
 
     const target = Number(
       prompt(
@@ -639,7 +952,7 @@
       )
     );
 
-    if (!Number.isInteger(target) || target < 0) {
+    if (!Number.isSafeInteger(target) || target < 0) {
       showMessage("সঠিক পূর্ণসংখ্যা স্টক লিখুন।", "error");
       return;
     }
@@ -660,70 +973,136 @@
     }
 
     const difference = target - current;
+
+    let cost = 0;
+
+    if (difference > 0) {
+      cost = Number(
+        prompt(
+          "অতিরিক্ত স্টকের প্রতি ইউনিট ক্রয় মূল্য:",
+          String(latest.product.purchasePrice || 0)
+        )
+      );
+
+      if (!Number.isFinite(cost) || cost < 0) {
+        showMessage("ক্রয় মূল্য সঠিক নয়।", "error");
+        return;
+      }
+    }
+
     const oldRaw = localStorage.getItem(PRODUCT_KEY);
 
     busy = true;
 
     try {
-      const core = getCore();
+      latest = getLatestProduct(productId);
+
+      if (!isActive(latest.product)) {
+        throw new Error("পণ্যটি নিষ্ক্রিয় হয়েছে।");
+      }
+
+      const actualBefore = getStock(
+        latest.product,
+        store
+      );
+
+      if (actualBefore !== current) {
+        throw new Error(
+          "স্টক ইতোমধ্যে পরিবর্তিত হয়েছে। আবার চেষ্টা করুন।"
+        );
+      }
+
+      let operationResult = null;
+      let previousBatchIds = new Set();
 
       if (difference > 0) {
-        const cost = Number(
-          prompt(
-            "অতিরিক্ত স্টকের প্রতি ইউনিট ক্রয় মূল্য:",
-            String(product.purchasePrice || 0)
-          )
+        const beforeData = getStoreData(
+          latest.product,
+          store
         );
 
-        if (!Number.isFinite(cost) || cost < 0) {
-          throw new Error("ক্রয় মূল্য সঠিক নয়।");
-        }
+        previousBatchIds = new Set(
+          beforeData.batches.map(getBatchId).filter(Boolean)
+        );
 
-        const result = core.addStock(
-          product,
+        operationResult = getCore().addStock(
+          latest.product,
           difference,
           cost,
           new Date().toISOString().slice(0, 10),
-          "স্টক সমন্বয়",
+          "স্টক সমন্বয়: " + reason.trim(),
           store,
           "ADJUST-" + Date.now()
         );
 
-        if (result === false) {
+        if (!operationResult) {
           throw new Error("স্টক বৃদ্ধি করা যায়নি।");
         }
 
       } else {
-        const allocations = core.deductFIFO(
-          product,
+        operationResult = getCore().deductFIFO(
+          latest.product,
           store,
           Math.abs(difference),
           "STOCK-ADJUSTMENT: " + reason.trim()
         );
 
-        if (!Array.isArray(allocations)) {
+        if (!Array.isArray(operationResult)) {
           throw new Error("FIFO স্টক কমানো যায়নি।");
         }
 
-        const removed = allocations.reduce(
-          (sum, item) => sum + Number(item.qty || 0),
+        const removed = operationResult.reduce(
+          (sum, item) => {
+            const itemQty = Number(item?.qty);
+
+            if (!Number.isFinite(itemQty) || itemQty <= 0) {
+              throw new Error(
+                "FIFO Allocation-এর পরিমাণ সঠিক নয়।"
+              );
+            }
+
+            return sum + itemQty;
+          },
           0
         );
 
         if (removed !== Math.abs(difference)) {
-          throw new Error("স্টক সমন্বয়ের পরিমাণ মিলছে না।");
+          throw new Error(
+            "স্টক সমন্বয়ের Allocation পরিমাণ মিলছে না।"
+          );
         }
       }
 
-      saveProducts(products);
+      saveProducts(latest.list);
 
-      const persisted = readProducts().find(
-        p => getProductId(p) === getProductId(product)
+      const persisted = findProduct(
+        readProducts(),
+        productId
       );
 
-      if (!persisted ||
-          getStock(persisted, store) !== target) {
-        throw new Error("স্টক সমন্বয়ের যাচাই ব্যর্থ হয়েছে।");
+      if (!persisted) {
+        throw new Error("সংরক্ষিত পণ্য পাওয়া যায়নি।");
+      }
+
+      const actual = getStock(persisted, store);
+
+      if (actual !== target) {
+        throw new Error(
+          "স্টক সমন্বয়ের যাচাই ব্যর্থ। " +
+          "প্রত্যাশিত: " + target +
+          ", পাওয়া গেছে: " + actual
+        );
+      }
+
+      if (difference > 0) {
+        verifyAddedBatch(
+          persisted,
+          store,
+          operationResult,
+          previousBatchIds,
+          difference,
+          cost
+        );
       }
 
       products = readProducts();
@@ -735,16 +1114,13 @@
       );
 
     } catch (error) {
-      if (oldRaw !== null) {
-        try {
-          localStorage.setItem(PRODUCT_KEY, oldRaw);
-        } catch {}
-      }
+      rollbackAndRefresh(oldRaw);
 
-      products = readProducts();
-      renderProducts();
-
-      showMessage(error.message, "error");
+      showMessage(
+        error.message +
+        " আগের ডেটা ফিরিয়ে আনার চেষ্টা করা হয়েছে।",
+        "error"
+      );
 
     } finally {
       busy = false;
@@ -752,9 +1128,22 @@
   }
 
   function showBatchHistory(product) {
-    let lines = [
+    const productId = getProductId(product);
+
+    let latest;
+
+    try {
+      latest = getLatestProduct(productId);
+    } catch (error) {
+      showMessage(error.message, "error");
+      return;
+    }
+
+    product = latest.product;
+
+    const lines = [
       "পণ্য: " + (product.name || ""),
-      "Product ID: " + getProductId(product),
+      "Product ID: " + productId,
       ""
     ];
 
@@ -784,17 +1173,22 @@
 
         lines.push("--- Stock History ---");
 
-        data.stockHistory.forEach(history => {
+        getHistory(data).forEach(history => {
           lines.push(
             (history.type || "") +
-            " | " + (history.reason || "") +
-            " | " + (history.qty ?? "") +
-            " | " + (history.date || history.createdAt || "")
+            " | " +
+            (history.reason || "") +
+            " | " +
+            (history.qty ?? "") +
+            " | " +
+            (history.date || history.createdAt || "")
           );
         });
 
       } catch (error) {
-        lines.push("ইতিহাস পাওয়া যায়নি: " + error.message);
+        lines.push(
+          "ইতিহাস পাওয়া যায়নি: " + error.message
+        );
       }
 
       lines.push("");
@@ -804,11 +1198,14 @@
   }
 
   function deactivateProduct(product) {
-    if (!isActive(product)) return;
+    if (busy || !isActive(product)) return;
+
+    const productId = getProductId(product);
 
     const ok = confirm(
       "এই পণ্য নিষ্ক্রিয় করবেন?\n" +
-      "পণ্যের রেকর্ড, স্টক ও পুরোনো বিক্রয় ইতিহাস মুছে যাবে না। " +
+      "পণ্যের রেকর্ড, স্টক ও পুরোনো বিক্রয় " +
+      "ইতিহাস মুছে যাবে না। " +
       "নতুন বিক্রয়ে পণ্যটি দেখানো হবে না।"
     );
 
@@ -817,10 +1214,17 @@
     const oldRaw = localStorage.getItem(PRODUCT_KEY);
 
     try {
-      product.isActive = false;
-      product.deactivatedAt = new Date().toISOString();
+      const latest = getLatestProduct(productId);
 
-      saveProducts(products);
+      if (!isActive(latest.product)) {
+        throw new Error("পণ্যটি ইতোমধ্যে নিষ্ক্রিয় হয়েছে।");
+      }
+
+      latest.product.isActive = false;
+      latest.product.deactivatedAt =
+        new Date().toISOString();
+
+      saveProducts(latest.list);
       renderProducts();
 
       showMessage(
@@ -829,17 +1233,16 @@
       );
 
     } catch (error) {
-      if (oldRaw !== null) {
-        localStorage.setItem(PRODUCT_KEY, oldRaw);
-      }
-
-      products = readProducts();
-      renderProducts();
+      rollbackAndRefresh(oldRaw);
       showMessage(error.message, "error");
     }
   }
 
   function reactivateProduct(product) {
+    if (busy) return;
+
+    const productId = getProductId(product);
+
     const ok = confirm(
       "পণ্যটি পুনরায় সক্রিয় করবেন?"
     );
@@ -849,30 +1252,38 @@
     const oldRaw = localStorage.getItem(PRODUCT_KEY);
 
     try {
-      product.isActive = true;
-      product.reactivatedAt = new Date().toISOString();
+      const latest = getLatestProduct(productId);
 
-      saveProducts(products);
-      renderProducts();
-
-      showMessage("পণ্য পুনরায় সক্রিয় হয়েছে।", "success");
-
-    } catch (error) {
-      if (oldRaw !== null) {
-        localStorage.setItem(PRODUCT_KEY, oldRaw);
+      if (isActive(latest.product)) {
+        throw new Error("পণ্যটি ইতোমধ্যে সক্রিয় আছে।");
       }
 
-      products = readProducts();
+      latest.product.isActive = true;
+      latest.product.reactivatedAt =
+        new Date().toISOString();
+
+      saveProducts(latest.list);
       renderProducts();
+
+      showMessage(
+        "পণ্য পুনরায় সক্রিয় হয়েছে।",
+        "success"
+      );
+
+    } catch (error) {
+      rollbackAndRefresh(oldRaw);
       showMessage(error.message, "error");
     }
   }
 
   function bindEvents() {
-    $("searchProduct")?.addEventListener("input", event => {
-      searchText = event.target.value.trim();
-      renderProducts();
-    });
+    $("searchProduct")?.addEventListener(
+      "input",
+      event => {
+        searchText = event.target.value.trim();
+        renderProducts();
+      }
+    );
   }
 
   function init() {
@@ -902,7 +1313,9 @@
     },
 
     getProducts() {
-      return products.map(product => ({ ...product }));
+      return products.map(product => ({
+        ...product
+      }));
     },
 
     addStock,
