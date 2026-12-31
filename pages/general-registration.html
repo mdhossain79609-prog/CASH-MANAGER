@@ -1,1 +1,120 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+
+  <title>সাধারণ নিবন্ধন - CASH MANAGER</title>
+
+  <link rel="stylesheet" href="../css/general-registration.css">
+</head>
+
+<body>
+
+<header class="topbar">
+  <a class="back" href="identify.html" aria-label="ফিরে যান">←</a>
+
+  <div>
+    <h1>CASH MANAGER</h1>
+    <p>সাধারণ পণ্য নিবন্ধন</p>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="intro">
+    <h2>পণ্যের ক্যাটালগ</h2>
+    <p>
+      ক্যাটাগরি নির্বাচন করে পণ্যের ছবি ও নাম থেকে
+      আপনার পছন্দের পণ্য খুঁজুন।
+    </p>
+  </section>
+
+  <section class="search-section">
+    <input
+      id="catalogSearch"
+      type="search"
+      placeholder="পণ্যের নাম লিখে খুঁজুন..."
+      autocomplete="off"
+    >
+  </section>
+
+  <section class="category-section">
+    <h2>পণ্যের ক্যাটাগরি</h2>
+
+    <div id="categoryList" class="category-list">
+
+      <button type="button" data-category="মুদি">
+        🛒 মুদি
+      </button>
+
+      <button type="button" data-category="ওষুধ">
+        💊 ওষুধ
+      </button>
+
+      <button type="button" data-category="পোশাক">
+        👕 পোশাক
+      </button>
+
+      <button type="button" data-category="ইলেকট্রনিক্স">
+        📱 ইলেকট্রনিক্স
+      </button>
+
+      <button type="button" data-category="কসমেটিকস">
+        🧴 কসমেটিকস
+      </button>
+
+      <button type="button" data-category="স্টেশনারি">
+        ✏️ স্টেশনারি
+      </button>
+
+      <button type="button" data-category="অন্যান্য">
+        📦 অন্যান্য
+      </button>
+
+    </div>
+  </section>
+
+  <section class="catalog-section">
+
+    <div class="section-heading">
+      <h2 id="catalogTitle">সকল পণ্য</h2>
+      <span id="productCount">০টি পণ্য</span>
+    </div>
+
+    <div id="catalogMessage" class="catalog-message">
+      ক্যাটালগের পণ্য প্রস্তুত হচ্ছে...
+    </div>
+
+    <div id="productGrid" class="product-grid"></div>
+
+  </section>
+
+  <section id="selectedSection" class="selected-section" hidden>
+
+    <h2>নির্বাচিত পণ্য</h2>
+
+    <div id="selectedProducts"></div>
+
+    <button
+      id="continueRegistration"
+      type="button"
+      class="primary-btn"
+      disabled
+    >
+      নির্বাচিত পণ্যের তথ্য পূরণ করুন
+    </button>
+
+  </section>
+
+  <div id="message" class="message" hidden></div>
+
+</main>
+
+<script src="../js/general-product-catalog.js"></script>
+<script src="../js/general-registration.js"></script>
+
+</body>
+</html>
