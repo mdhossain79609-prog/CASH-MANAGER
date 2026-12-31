@@ -2274,9 +2274,10 @@ function renderAll() {
 
     if (overlay) overlay.remove();
 
-    document.body.insertAdjacentHTML("beforeend", html);
+document.body.insertAdjacentHTML("beforeend", html);
   }
 
+  window.CMOpenTableSettings = CMOpenTableSettings;
   function CMCloseTableSettings() {
     const overlay = byId("cmSettingsOverlay");
 
