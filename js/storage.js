@@ -1232,12 +1232,14 @@ if (reservedResult.valid) {
       ? "সামারি টেবিল"
       : "বিস্তারিত টেবিল";
 
-    html +=
-      ' <button type="button" class="cm-settings-button" ' +
-      'onclick="CMOpenTableSettings(\'' +
-      store + "','" + type +
-      '\')">টেবিল সেটিংস</button>';
-
+html +=
+  ' <button type="button" class="cm-settings-button" ' +
+  'data-store="' + escapeHTML(store) + '" ' +
+  'data-table-type="' + escapeHTML(type) + '" ' +
+  'onclick="window.CMOpenTableSettings && ' +
+  'window.CMOpenTableSettings(this.dataset.store, ' +
+  'this.dataset.tableType)">' +
+  'টেবিল সেটিংস</button>';
     html += "</div>";
 
     html += '<div class="cm-table-layout">';
