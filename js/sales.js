@@ -29,6 +29,78 @@
   let saleProcessing = false;
   let cancelProcessing = false;
   let dataReady = false;
+     const SALES_DRAFT_KEY = "cm_sales_draft_v1";
+  const SALES_DRAFT_MAX_AGE = 24 * 60 * 60 * 1000;
+
+  function saveDraft() {
+    try {
+      sessionStorage.setItem(
+        SALES_DRAFT_KEY,
+        JSON.stringify({
+          version: 1,
+          updatedAt: Date.now(),
+          cart: cart
+        })
+      );
+      return true;
+    } catch (error) {
+      console.warn("Sales draft সংরক্ষণ ব্যর্থ:", error);
+      return false;
+    }
+  }
+
+  function loadDraft() {
+    try {
+      const raw = sessionStorage.getItem(SALES_DRAFT_KEY);
+      if (!raw) return;
+
+      const draft = JSON.parse(raw);
+
+      if (
+        !draft ||
+        draft.version !== 1 ||
+        !Array.isArray(draft.cart) ||
+        Date.now() - Number(draft.updatedAt) > SALES_DRAFT_MAX_AGE
+      ) {
+        sessionStorage.removeItem(SALES_DRAFT_KEY);
+        return;
+      }
+
+      const products = readProducts();
+
+      cart = draft.cart.filter(item => {
+        const product = getProductById(products, item.productId);
+
+        return (
+          product &&
+          isActive(product) &&
+          Number.isFinite(Number(item.qty)) &&
+          Number(item.qty) > 0 &&
+          Number.isFinite(Number(item.price)) &&
+          Number(item.price) >= 0
+        );
+      }).map(item => ({
+        productId: String(item.productId),
+        name: String(item.name || "নাম নেই"),
+        qty: Number(item.qty),
+        price: Number(item.price),
+        estimatedCost: number(item.estimatedCost),
+        photo: String(item.photo || "")
+      }));
+
+    } catch (error) {
+      console.warn("Sales draft পড়া যায়নি:", error);
+      cart = [];
+    }
+  }
+
+  function clearDraft() {
+    try {
+      sessionStorage.removeItem(SALES_DRAFT_KEY);
+    } catch (error) {
+      console.warn("Sales draft পরিষ্কার করা যায়নি:", error);
+    }
+  }
 
   const $ = id => document.getElementById(id);
 
@@ -347,9 +419,8 @@
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "বাদ দিন";
-        remove.addEventListener("click", () => {
-          cart.splice(index, 1);
-          renderCart();
+                remove.addEventListener("click", () => {
+          removeCartProduct(item.productId);
         });
 
         row.append(details, remove);
@@ -425,26 +496,20 @@
     }
   }
 
-  function addToCart() {
-    if (!dataReady || saleProcessing) return;
+    function addProductToCart(productId, qty = 1, priceOverride) {
+    if (!dataReady || saleProcessing) return false;
 
-    const productId = $("productSelect")?.value;
-    const qty = number($("saleQty")?.value);
-    const price = number($("salePrice")?.value);
+    productId = String(productId || "");
+    qty = Number(qty);
 
     if (!productId) {
-      showMessage("আগে পণ্য নির্বাচন করুন।", "error");
-      return;
+      showMessage("পণ্য নির্বাচন করুন।", "error");
+      return false;
     }
 
-    if (!Number.isInteger(qty) || qty <= 0) {
-      showMessage("সঠিক পূর্ণসংখ্যা পরিমাণ দিন।", "error");
-      return;
-    }
-
-    if (!Number.isFinite(price) || price < 0) {
-      showMessage("বিক্রয় মূল্য সঠিক নয়।", "error");
-      return;
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showMessage("সঠিক পরিমাণ দিন।", "error");
+      return false;
     }
 
     try {
@@ -455,10 +520,21 @@
         throw new Error("পণ্যটি পাওয়া যায়নি বা নিষ্ক্রিয়।");
       }
 
+      const price = priceOverride === undefined
+        ? getSalePrice(product)
+        : Number(priceOverride);
+
+      if (!Number.isFinite(price) || price < 0) {
+        throw new Error("বিক্রয় মূল্য সঠিক নয়।");
+      }
+
       const stock = getMainStock(product);
-      const alreadyInCart = cart
-        .filter(item => item.productId === productId)
-        .reduce((sum, item) => sum + item.qty, 0);
+
+      const existing = cart.find(
+        item => item.productId === productId
+      );
+
+      const alreadyInCart = existing ? existing.qty : 0;
 
       if (alreadyInCart + qty > stock) {
         throw new Error(
@@ -466,34 +542,108 @@
         );
       }
 
-      const existing = cart.find(
-        item => item.productId === productId
-      );
-
-      const itemCost = getPurchaseCost(product);
-
       if (existing) {
         existing.qty += qty;
         existing.price = price;
-        existing.estimatedCost = itemCost;
+        existing.estimatedCost = getPurchaseCost(product);
       } else {
         cart.push({
           productId,
           name: product.name || "নাম নেই",
           qty,
           price,
-          estimatedCost: itemCost,
+          estimatedCost: getPurchaseCost(product),
           photo: product.photo || ""
         });
       }
 
+      saveDraft();
       renderCart();
-      showMessage("পণ্য কার্টে যোগ হয়েছে।", "success");
 
-      if ($("saleQty")) $("saleQty").value = "1";
+      showMessage("পণ্য ভাউচারে যোগ হয়েছে।", "success");
+      return true;
+
     } catch (error) {
       showMessage(error.message, "error");
+      return false;
     }
+  }
+
+  function addToCart() {
+    const productId = $("productSelect")?.value;
+    const qty = number($("saleQty")?.value);
+    const price = number($("salePrice")?.value);
+
+    const added = addProductToCart(productId, qty, price);
+
+    if (added && $("saleQty")) {
+      $("saleQty").value = "1";
+    }
+  }
+
+  function updateCartItem(productId, qty, price) {
+    if (!dataReady || saleProcessing) return false;
+
+    productId = String(productId || "");
+    qty = Number(qty);
+    price = Number(price);
+
+    if (
+      !Number.isFinite(qty) ||
+      qty <= 0 ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
+      showMessage("পরিমাণ অথবা বিক্রয় মূল্য সঠিক নয়।", "error");
+      return false;
+    }
+
+    try {
+      const products = readProducts();
+      const product = getProductById(products, productId);
+      const item = cart.find(x => x.productId === productId);
+
+      if (!product || !item || !isActive(product)) {
+        throw new Error("ভাউচারের পণ্যটি পাওয়া যায়নি।");
+      }
+
+      const stock = getMainStock(product);
+
+      if (qty > stock) {
+        throw new Error(
+          "প্রধান স্টকে পর্যাপ্ত পণ্য নেই। বর্তমান স্টক: " + stock
+        );
+      }
+
+      item.qty = qty;
+      item.price = price;
+
+      saveDraft();
+      renderCart();
+
+      return true;
+
+    } catch (error) {
+      showMessage(error.message, "error");
+      return false;
+    }
+  }
+
+  function removeCartProduct(productId) {
+    if (saleProcessing) return false;
+
+    const index = cart.findIndex(
+      item => item.productId === String(productId)
+    );
+
+    if (index < 0) return false;
+
+    cart.splice(index, 1);
+
+    saveDraft();
+    renderCart();
+
+    return true;
   }
 
   function createInvoiceId() {
@@ -562,7 +712,7 @@
         0
       );
 
-      if (allocatedQty !== item.qty) {
+            if (Math.abs(allocatedQty - item.qty) > 0.000001) {
         throw new Error(
           "FIFO allocation পরিমাণ মিলছে না: " + item.name
         );
@@ -694,7 +844,8 @@
         throw new Error("ইনভয়েস সংরক্ষণ যাচাই ব্যর্থ।");
       }
 
-      cart = [];
+            cart = [];
+      clearDraft();
       renderCart();
       renderProductOptions();
       renderSalesHistory();
@@ -970,7 +1121,9 @@
       readProducts();
       readSales();
 
-      dataReady = true;
+            dataReady = true;
+      loadDraft();
+
       renderProductOptions();
       renderCart();
       renderSalesHistory();
@@ -1008,29 +1161,55 @@
     });
   }
 
-  window.CMSales = {
+    window.CMSales = {
     getCart() {
       return cart.map(item => ({ ...item }));
     },
 
-    addProduct(productId) {
-      const select = $("productSelect");
-
-      if (!select) {
-        showMessage("পণ্য নির্বাচন ব্যবস্থা পাওয়া যায়নি।", "error");
-        return false;
+    getProducts() {
+      try {
+        return getProductsForSale().map(product => ({
+          productId: String(product.productId || product.id),
+          name: product.name || "নাম নেই",
+          category: product.category || "অন্যান্য",
+          photo: product.photo || "",
+          salePrice: getSalePrice(product),
+          stock: getMainStock(product)
+        }));
+      } catch (error) {
+        showMessage(error.message, "error");
+        return [];
       }
+    },
 
-      select.value = String(productId);
-      updateSelectedProductInfo();
+    addProduct(productId, qty = 1, price) {
+      return addProductToCart(productId, qty, price);
+    },
 
-      const qtyInput = $("saleQty");
-      if (qtyInput && !qtyInput.value) {
-        qtyInput.value = "1";
-      }
+    addProducts(productIds) {
+      if (!Array.isArray(productIds)) return false;
 
-      addToCart();
-      return true;
+      let success = true;
+
+      productIds.forEach(productId => {
+        if (!addProductToCart(productId, 1)) {
+          success = false;
+        }
+      });
+
+      return success;
+    },
+
+    updateItem(productId, qty, price) {
+      return updateCartItem(productId, qty, price);
+    },
+
+    removeProduct(productId) {
+      return removeCartProduct(productId);
+    },
+
+    getTotals() {
+      return { ...getCartTotals() };
     },
 
     refresh,
