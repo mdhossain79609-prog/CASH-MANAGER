@@ -763,6 +763,9 @@
           case "register":
             openRegistrationForm();
             break;
+                        case "general-register":
+            window.location.href = "general-registration.html";
+            break;
 
           case "list":
             try {
