@@ -1233,12 +1233,10 @@ if (reservedResult.valid) {
       : "বিস্তারিত টেবিল";
 
 html +=
-  ' <button type="button" class="cm-settings-button" ' +
-  'data-store="' + escapeHTML(store) + '" ' +
-  'data-table-type="' + escapeHTML(type) + '" ' +
-  'onclick="alert(\'বাটনে ক্লিক হয়েছে\'); ' +
-  'window.CMOpenTableSettings(this.dataset.store, ' +
-  'this.dataset.tableType)">' +
+  ' <button type="button" ' +
+  'class="cm-settings-button" ' +
+  'style="position:relative;z-index:9999;pointer-events:auto" ' +
+  'onclick="alert(\'বাটনের ক্লিক কাজ করছে\')">' +
   'টেবিল সেটিংস</button>';
     html += "</div>";
 
