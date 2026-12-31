@@ -1114,6 +1114,69 @@
       container.appendChild(card);
     });
   }
+   
+  function processPendingPickerProducts() {
+    const key = "cm_sales_picker_pending_v1";
+
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return;
+
+      const pending = JSON.parse(raw);
+
+      // আগে Pending মুছে দিচ্ছি, যাতে Refresh করলে
+      // একই পণ্য দ্বিতীয়বার যোগ না হয়।
+      sessionStorage.removeItem(key);
+
+      if (
+        !pending ||
+        pending.version !== 1 ||
+        !Array.isArray(pending.ids) ||
+        !Number.isFinite(Number(pending.createdAt)) ||
+        Date.now() - Number(pending.createdAt) > 10 * 60 * 1000
+      ) {
+        showMessage(
+          "পণ্য নির্বাচনের তথ্যের মেয়াদ শেষ হয়েছে। আবার নির্বাচন করুন।",
+          "error"
+        );
+        return;
+      }
+
+      let added = 0;
+      let failed = 0;
+
+      const uniqueIds = [...new Set(
+        pending.ids.map(id => String(id))
+      )];
+
+      uniqueIds.forEach(productId => {
+        if (addProductToCart(productId, 1)) {
+          added++;
+        } else {
+          failed++;
+        }
+      });
+
+      if (added > 0) {
+        showMessage(
+          added + "টি নির্বাচিত পণ্য ভাউচারে যোগ হয়েছে।" +
+          (failed ? " " + failed + "টি পণ্য যোগ করা যায়নি।" : ""),
+          failed ? "info" : "success"
+        );
+      }
+
+    } catch (error) {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {}
+
+      showMessage(
+        "নির্বাচিত পণ্য ভাউচারে যোগ করা যায়নি।",
+        "error"
+      );
+    }
+  }
+
 
   function refresh() {
     try {
@@ -1121,8 +1184,10 @@
       readProducts();
       readSales();
 
-            dataReady = true;
+               dataReady = true;
       loadDraft();
+
+      processPendingPickerProducts();
 
       renderProductOptions();
       renderCart();
