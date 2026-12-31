@@ -805,20 +805,28 @@
       });
     });
   }
+function init() {
+  try {
+    getCore();
 
-  function init() {
+    // আগে সব বাটনের Event যুক্ত হবে
+    bindEvents();
+
+    // এরপর Product Data পড়া হবে
     try {
-      getCore();
       readProducts();
-      bindEvents();
-
-      console.log("CASH MANAGER Identify 3.1.0 Loaded");
-
     } catch (error) {
-      console.error(error);
+      console.error("Product Data Read Error:", error);
       showMessage(error.message, "error");
     }
+
+    console.log("CASH MANAGER Identify 3.1.0 Loaded");
+
+  } catch (error) {
+    console.error(error);
+    showMessage(error.message, "error");
   }
+}
 
   window.CMUpdateOldProductAI = updateOldProductAI;
 
