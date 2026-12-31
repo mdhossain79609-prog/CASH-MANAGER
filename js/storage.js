@@ -3487,6 +3487,13 @@ function CMConfirmStorageTransfer() {
       .cm-storage-toolbar button,
       .cm-settings-button,
       .cm-detail-button {
+      .cm-settings-button {
+  position: relative !important;
+  z-index: 10000 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  touch-action: manipulation !important;
+}
         display:inline-block;
         padding:5px 8px;
         border:1px solid #aab7c6;
