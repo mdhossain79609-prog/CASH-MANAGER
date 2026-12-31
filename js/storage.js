@@ -1236,7 +1236,7 @@ html +=
   ' <button type="button" class="cm-settings-button" ' +
   'data-store="' + escapeHTML(store) + '" ' +
   'data-table-type="' + escapeHTML(type) + '" ' +
-  'onclick="window.CMOpenTableSettings && ' +
+  'onclick="alert(\'বাটনে ক্লিক হয়েছে\'); ' +
   'window.CMOpenTableSettings(this.dataset.store, ' +
   'this.dataset.tableType)">' +
   'টেবিল সেটিংস</button>';
