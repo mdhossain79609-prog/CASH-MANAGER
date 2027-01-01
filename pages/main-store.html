@@ -1,1 +1,129 @@
 
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+
+  <title>CASH MANAGER - মেইন স্টোর</title>
+
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/storage.css">
+
+  <style>
+    .main-store-container {
+      padding: 12px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .main-store-heading {
+      margin: 12px 0;
+      font-size: 19px;
+      color: #173b5e;
+    }
+
+    .main-store-search {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px;
+      margin: 8px 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    #reservedStorePanel {
+      display: none !important;
+    }
+
+    #mainStorePanel {
+      display: block;
+      width: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="topbar">
+    <a
+      href="storage.html"
+      aria-label="স্টোর ব্যবস্থাপনায় ফিরে যান"
+      style="
+        display:inline-flex;
+        align-items:center;
+        justify-content:center;
+        width:40px;
+        height:40px;
+        margin-right:10px;
+        border-radius:9px;
+        background:#e8f1ff;
+        color:#073477;
+        text-decoration:none;
+        font-size:24px;
+        font-weight:bold;
+      "
+    >←</a>
+
+    <div>
+      <h2>CASH MANAGER</h2>
+      <p>মেইন স্টোর</p>
+    </div>
+  </header>
+
+  <main class="main-store-container">
+
+    <h2 class="main-store-heading">🏬 মেইন স্টোর</h2>
+
+    <input
+      type="search"
+      id="mainStoreSearch"
+      class="main-store-search"
+      placeholder="পণ্যের নাম, কোম্পানি, Product ID বা বারকোড দিয়ে খুঁজুন"
+      oninput="CMRenderStore('main')"
+    >
+
+    <!-- MAIN STORE -->
+    <section id="mainStorePanel">
+
+      <div id="mainStoreProducts">
+        মেইন স্টোর লোড হচ্ছে...
+      </div>
+
+    </section>
+
+    <!-- STORAGE.JS-এর renderAll() সামঞ্জস্যের জন্য -->
+    <section id="reservedStorePanel" hidden style="display:none">
+      <div id="reservedStoreProducts"></div>
+    </section>
+
+  </main>
+
+  <script src="../js/stock-core.js"></script>
+  <script src="../js/storage.js"></script>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", function () {
+      const mainPanel = document.getElementById("mainStorePanel");
+      const reservedPanel = document.getElementById("reservedStorePanel");
+
+      if (mainPanel) {
+        mainPanel.hidden = false;
+        mainPanel.style.display = "block";
+      }
+
+      if (reservedPanel) {
+        reservedPanel.hidden = true;
+        reservedPanel.style.display = "none";
+      }
+
+      if (window.CMRenderStore) {
+        window.CMRenderStore("main");
+      }
+    });
+  </script>
+
+</body>
+</html>
