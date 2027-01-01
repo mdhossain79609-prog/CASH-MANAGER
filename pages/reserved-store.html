@@ -1,1 +1,111 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073477">
+  <title>CASH MANAGER - সংরক্ষিত স্টোর</title>
 
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="stylesheet" href="../css/storage.css">
+
+  <style>
+    .reserved-store-container {
+      padding: 12px;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .reserved-store-heading {
+      margin: 12px 0;
+      font-size: 19px;
+      color: #173b5e;
+    }
+
+    .reserved-store-search {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 11px;
+      margin: 8px 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 14px;
+    }
+
+    #mainStorePanel {
+      display: none;
+    }
+
+    #reservedStorePanel {
+      display: block;
+      width: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="topbar">
+    <a href="storage.html"
+       aria-label="স্টোর ব্যবস্থাপনায় ফিরে যান"
+       style="color:inherit;text-decoration:none;font-size:24px;margin-right:12px;">
+      ←
+    </a>
+
+    <div>
+      <h2>CASH MANAGER</h2>
+      <p>সংরক্ষিত স্টোর</p>
+    </div>
+  </header>
+
+  <main class="reserved-store-container">
+
+    <h2 class="reserved-store-heading">📦 সংরক্ষিত স্টোর</h2>
+
+    <input
+      type="search"
+      id="reservedStoreSearch"
+      class="reserved-store-search"
+      placeholder="পণ্যের নাম, কোম্পানি, Product ID বা বারকোড দিয়ে খুঁজুন"
+      oninput="CMRenderStore('reserved')"
+    >
+
+    <section id="reservedStorePanel">
+      <div id="reservedStoreProducts">
+        সংরক্ষিত স্টোর লোড হচ্ছে...
+      </div>
+    </section>
+
+    <!-- storage.js-এর বিদ্যমান renderAll() ব্যবস্থার সামঞ্জস্য -->
+    <section id="mainStorePanel" hidden style="display:none">
+      <div id="mainStoreProducts"></div>
+    </section>
+
+  </main>
+
+  <script src="../js/stock-core.js"></script>
+  <script src="../js/storage.js"></script>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", function () {
+      const mainPanel = document.getElementById("mainStorePanel");
+      const reservedPanel = document.getElementById("reservedStorePanel");
+
+      if (mainPanel) {
+        mainPanel.hidden = true;
+        mainPanel.style.display = "none";
+      }
+
+      if (reservedPanel) {
+        reservedPanel.hidden = false;
+        reservedPanel.style.display = "block";
+      }
+
+      if (window.CMRenderStore) {
+        window.CMRenderStore("reserved");
+      }
+    });
+  </script>
+
+</body>
+</html>
