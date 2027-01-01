@@ -3750,36 +3750,61 @@ function CMConfirmStorageTransfer() {
   /* =======================================================
      PUBLIC API
      ======================================================= */
+window.CMOpenStore = function (store) {
+  if (!STORES.includes(store)) return;
 
-  window.CMOpenStore = function (store) {
-    if (!STORES.includes(store)) return;
+  const mainPanel = byId("mainStorePanel");
+  const reservedPanel = byId("reservedStorePanel");
 
-    const mainPanel = byId("mainStorePanel");
-    const reservedPanel = byId("reservedStorePanel");
+  if (mainPanel) {
+    mainPanel.hidden = store !== "main";
+    mainPanel.style.display =
+      store === "main" ? "block" : "none";
+  }
 
-    if (mainPanel) {
-      mainPanel.style.display =
-        store === "main" ? "block" : "none";
-    }
+  if (reservedPanel) {
+    reservedPanel.hidden = store !== "reserved";
+    reservedPanel.style.display =
+      store === "reserved" ? "block" : "none";
+  }
 
-    if (reservedPanel) {
-      reservedPanel.style.display =
-        store === "reserved" ? "block" : "none";
-    }
-
+  try {
     renderStore(store);
-  };
 
-  window.CMClosePanels = function () {
-    const mainPanel = byId("mainStorePanel");
-    const reservedPanel = byId("reservedStorePanel");
+    const activePanel = store === "main"
+      ? mainPanel
+      : reservedPanel;
 
-    if (mainPanel) mainPanel.style.display = "none";
-    if (reservedPanel) reservedPanel.style.display = "none";
+    if (activePanel) {
+      activePanel.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+    }
 
-    state.activeStore = "main";
-    state.transferPreview = null;
-  };
+  } catch (error) {
+    console.error("Store opening error:", error);
+    alert(error.message || "স্টোর খোলা যায়নি।");
+  }
+};
+
+window.CMClosePanels = function () {
+  const mainPanel = byId("mainStorePanel");
+  const reservedPanel = byId("reservedStorePanel");
+
+  if (mainPanel) {
+    mainPanel.hidden = true;
+    mainPanel.style.display = "none";
+  }
+
+  if (reservedPanel) {
+    reservedPanel.hidden = true;
+    reservedPanel.style.display = "none";
+  }
+
+  state.activeStore = "main";
+  state.transferPreview = null;
+};
 
   window.CMRenderStore = CMRenderStore;
   window.CMSelectStorageProduct = CMSelectStorageProduct;
