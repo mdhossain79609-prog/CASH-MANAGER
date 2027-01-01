@@ -291,3 +291,16 @@ input:focus-visible {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+/* Product image placeholder */
+.product-image-placeholder {
+  width: 100%;
+  height: 125px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f1f3f5;
+  color: #7b8490;
+  font-size: 42px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
