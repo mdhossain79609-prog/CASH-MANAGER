@@ -28,7 +28,9 @@
 
   const CORE_VERSION = "1.4.1";
   const PRODUCT_KEY = "cm_products";
-
+  // Separate persistent sales catalog membership.
+  // This does not modify product or stock records.
+  const SALES_CATALOG_KEY = "cm_sales_catalog_ids_v1";
   const STORES = {
     main: "প্রধান স্টোর",
     reserved: "সংরক্ষিত স্টোর"
@@ -224,6 +226,145 @@
 
   function isActive(product) {
     return product.isActive !== false;
+  }
+     /* =====================================================
+     SALES CATALOG MEMBERSHIP
+     Independent from registered products and stock.
+  ===================================================== */
+
+  function readSalesCatalogIds() {
+    const raw = localStorage.getItem(SALES_CATALOG_KEY);
+
+    if (raw === null) return [];
+
+    let data;
+
+    try {
+      data = JSON.parse(raw);
+    } catch (error) {
+      throw new Error(
+        "বিক্রয় ক্যাটালগের সংরক্ষিত তথ্য পড়া যাচ্ছে না।"
+      );
+    }
+
+    if (
+      !Array.isArray(data) ||
+      data.some(id =>
+        typeof id !== "string" || !id.trim()
+      )
+    ) {
+      throw new Error(
+        "বিক্রয় ক্যাটালগের তথ্য সঠিক নয়।"
+      );
+    }
+
+    return [...new Set(
+      data.map(id => id.trim())
+    )];
+  }
+
+  function saveSalesCatalogIds(ids) {
+    if (
+      !Array.isArray(ids) ||
+      ids.some(id =>
+        typeof id !== "string" || !id.trim()
+      )
+    ) {
+      throw new Error(
+        "বিক্রয় ক্যাটালগে Product ID সঠিক নয়।"
+      );
+    }
+
+    const uniqueIds = [...new Set(
+      ids.map(id => id.trim())
+    )];
+
+    localStorage.setItem(
+      SALES_CATALOG_KEY,
+      JSON.stringify(uniqueIds)
+    );
+
+    // Verify persisted catalog membership.
+    const saved = readSalesCatalogIds();
+
+    if (
+      saved.length !== uniqueIds.length ||
+      uniqueIds.some(id => !saved.includes(id))
+    ) {
+      throw new Error(
+        "বিক্রয় ক্যাটালগ সংরক্ষণ যাচাই ব্যর্থ হয়েছে।"
+      );
+    }
+
+    return saved;
+  }
+
+  function isInSalesCatalog(productId) {
+    return readSalesCatalogIds().includes(
+      String(productId)
+    );
+  }
+
+  function toggleSalesCatalog(product) {
+    if (busy) return;
+
+    if (!isActive(product)) {
+      showMessage(
+        "নিষ্ক্রিয় পণ্য বিক্রয় ক্যাটালগে যোগ করা যাবে না।",
+        "error"
+      );
+      return;
+    }
+
+    const productId = getProductId(product);
+
+    if (!productId) {
+      showMessage(
+        "পণ্যের Product ID পাওয়া যায়নি।",
+        "error"
+      );
+      return;
+    }
+
+    try {
+      // Confirm that the product still exists.
+      const latest = getLatestProduct(productId);
+
+      if (!isActive(latest.product)) {
+        throw new Error(
+          "পণ্যটি বর্তমানে নিষ্ক্রিয়।"
+        );
+      }
+
+      const ids = readSalesCatalogIds();
+
+      if (ids.includes(productId)) {
+        saveSalesCatalogIds(
+          ids.filter(id => id !== productId)
+        );
+
+        showMessage(
+          "পণ্যটি বিক্রয় ক্যাটালগ থেকে বাদ দেওয়া হয়েছে।",
+          "success"
+        );
+
+      } else {
+        saveSalesCatalogIds([
+          ...ids,
+          productId
+        ]);
+
+        showMessage(
+          "পণ্যটি বিক্রয় ক্যাটালগে যুক্ত হয়েছে।",
+          "success"
+        );
+      }
+
+      renderProducts();
+
+    } catch (error) {
+      showMessage(error.message, "error");
+    }
   }
 
   /*
@@ -459,25 +600,70 @@
     );
 
     if (isActive(product)) {
+
+      // Sales catalog membership button.
+      let salesCatalogButton;
+
+      try {
+        const added = isInSalesCatalog(
+          getProductId(product)
+        );
+
+        salesCatalogButton = createButton(
+          added
+            ? "বিক্রয় ক্যাটালগ থেকে বাদ দিন"
+            : "বিক্রয় ক্যাটালগে যোগ করুন",
+
+          () => toggleSalesCatalog(product),
+
+          added
+        );
+
+      } catch (error) {
+        salesCatalogButton = createButton(
+          "ক্যাটালগ তথ্য যাচাই হয়নি",
+          () => showMessage(error.message, "error")
+        );
+
+        salesCatalogButton.disabled = true;
+        salesCatalogButton.style.cursor = "not-allowed";
+      }
+
       actions.append(
-        createButton("স্টক যোগ", () => addStock(product)),
-        createButton("স্টক সমন্বয়", () => adjustStock(product)),
-        createButton("ব্যাচ ইতিহাস", () => showBatchHistory(product)),
+        salesCatalogButton,
+
+        createButton(
+          "স্টক যোগ",
+          () => addStock(product)
+        ),
+
+        createButton(
+          "স্টক সমন্বয়",
+          () => adjustStock(product)
+        ),
+
+        createButton(
+          "ব্যাচ ইতিহাস",
+          () => showBatchHistory(product)
+        ),
+
         createButton(
           "নিষ্ক্রিয় করুন",
           () => deactivateProduct(product),
           true
         )
       );
+
     } else {
+
       actions.append(
         createButton(
           "পুনরায় সক্রিয় করুন",
           () => reactivateProduct(product)
         )
       );
-    }
 
+    }
     card.appendChild(actions);
 
     return card;
