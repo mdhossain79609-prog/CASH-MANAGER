@@ -16,41 +16,73 @@
   let products = [];
   let selected = new Set();
   let activeCategory = "সব";
+function getProducts() {
+  const core = window.CMStockCore;
 
-  function getProducts() {
-    const core = window.CMStockCore;
-
-    if (!core || String(core.version) !== "1.4.1") {
-      throw new Error("Stock Core লোড হয়নি অথবা Version সঠিক নয়।");
-    }
-
-    const raw = localStorage.getItem("cm_products");
-    const data = raw === null ? [] : JSON.parse(raw);
-
-    if (!Array.isArray(data)) {
-      throw new Error("পণ্যের তথ্য সঠিক নয়।");
-    }
-
-    return data
-      .filter(product => {
-        if (!product || product.isActive === false) return false;
-
-        const stock = Number(
-          core.getStock(product, "main")
-        );
-
-        return Number.isFinite(stock) && stock > 0;
-      })
-      .map(product => ({
-        id: String(product.productId || product.id || ""),
-        name: product.name || "নাম নেই",
-        category: product.category || "অন্যান্য",
-        photo: product.photo || "",
-        price: Number(product.salePrice) || 0,
-        stock: Number(core.getStock(product, "main"))
-      }))
-      .filter(product => product.id);
+  if (!core || typeof core.getProducts !== "function") {
+    throw new Error("Stock Core থেকে পণ্যের তথ্য পাওয়া যায়নি।");
   }
+
+  if (typeof core.getStock !== "function") {
+    throw new Error("Stock Core-এর স্টক API পাওয়া যায়নি।");
+  }
+
+  const rawCatalog = localStorage.getItem(
+    "cm_sales_catalog_ids_v1"
+  );
+
+  let catalogIds = [];
+
+  if (rawCatalog !== null) {
+    try {
+      catalogIds = JSON.parse(rawCatalog);
+    } catch (error) {
+      throw new Error("বিক্রয় ক্যাটালগের তথ্য পড়া যাচ্ছে না।");
+    }
+  }
+
+  if (
+    !Array.isArray(catalogIds) ||
+    catalogIds.some(id =>
+      typeof id !== "string" || !id.trim()
+    )
+  ) {
+    throw new Error("বিক্রয় ক্যাটালগের তথ্য সঠিক নয়।");
+  }
+
+  const selectedIds = new Set(
+    catalogIds.map(id => id.trim())
+  );
+
+  const products = core.getProducts();
+
+  if (!Array.isArray(products)) {
+    throw new Error("নিবন্ধিত পণ্যের তালিকা সঠিক নয়।");
+  }
+
+  return products.filter(product => {
+    const productId = String(
+      product?.productId ||
+      product?.id ||
+      ""
+    );
+
+    if (!productId) return false;
+
+    // Only explicitly selected catalog products.
+    if (!selectedIds.has(productId)) return false;
+
+    // Inactive products cannot be sold.
+    if (product.isActive === false) return false;
+
+    // Only products with available Main Store stock.
+    const stock = Number(
+      core.getStock(product, "main")
+    );
+
+    return Number.isFinite(stock) && stock > 0;
+  });
+}
 
   function loadSelection() {
     try {
